@@ -6,3 +6,6 @@ dist/
 # generated search results; only the final answer is kept
 solver/solutions*.json
 !solver/solutions-strict.json
+
+# local Claude settings
+.claude/settings.local.json
