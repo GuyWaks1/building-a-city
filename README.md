@@ -12,6 +12,10 @@ Everything runs on the phone and is free: no paid AI, hosted on GitHub Pages.
 - `solver/` – the game rules as code (`rules.js`) and a search (`solve.js`) that finds
   every layout satisfying all clues. The current clues have exactly one answer.
 
+- `tools/readings.js` – an independent second solver. It checks that every reasonable way a
+  player might read the sentences still gives exactly that one answer (exit code 1 if not).
+
 ```
 node solver/solve.js
+node tools/readings.js
 ```
