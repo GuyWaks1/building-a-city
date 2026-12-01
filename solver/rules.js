@@ -167,10 +167,11 @@ const RULES = [
   {
     id: 'kindergartenFarBeach',
     text: 'הגננת מתעקשת לקחת את הילדים הגדולים בגן לטיולים רגליים בחוף הים, למרות שהרבה הורים התלוננו שהילדים חזרו מותשים מדיי.',
-    // at least 3 tiles to walk through between them = walking distance >= 4
+    // "a trip of at least 3 sites": walking distance >= 3 steps (whether or not the beach is counted,
+    // the single answer has 4 steps; clues 5-6 already fix the beach's position)
     check: (L) => {
       const d = walkDistances(L, 'kindergarten').beach;
-      return d === undefined || d >= 4;
+      return d === undefined || d >= 3;
     },
   },
   {
@@ -181,6 +182,10 @@ const RULES = [
   },
 ];
 
+// The general note on the game sheet (checked by the 'connected' rule; walking is only between
+// side-by-side tiles, which is how walkDistances and the straight-line rules work).
+const NOTE = 'כל אתר צמוד לפחות לאתר אחד אחר. הולכים רק מאתר לאתר צמוד – לא באלכסון ולא דרך משבצת ריקה.';
+
 // The sentences players read. Each clue is checked by one or more rules above.
 const CLUES = [
   { text: 'מגרש הכדורגל נמצא בחלק הצפוני ביותר של העיר.', rules: ['fieldNorth'] },
@@ -189,7 +194,7 @@ const CLUES = [
   { text: 'שרה גרה צמוד לגן הילדים. כל בוקר היא מורידה שם את הקטנים וממשיכה באותו כיוון, בדרך ישרה, כדי ללוות את בנה הגדול לבית הספר. הבן, שחקן כדורגל, תמיד מתפתה לעצור במגרש שבדרך.', rules: ['sarahKindergarten', 'straightLine'] },
   { text: 'ראש העיר היה בעברו מורה, ולכן בית העירייה נבנה צמוד לבית הספר, ממש מדרום לו.', rules: ['cityHallSchool'] },
   { text: 'בחורף בית העירייה סובל מרוחות ים חזקות, כי חוף הים נמצא ממש מדרום לו.', rules: ['cityHallBeach'] },
-  { text: 'הגננת מתעקשת לקחת את הילדים לטיולים רגליים בחוף הים, אבל ההורים מתלוננים שטיול שאורכו יותר מ-3 אתרים הוא ארוך מדי.', rules: ['kindergartenFarBeach'] },
+  { text: 'הגננת מתעקשת לקחת את הילדים לטיולים רגליים בחוף הים, אבל ההורים מתלוננים שטיול זה, שהוא לפחות 3 אתרים, הוא ארוך מדי.', rules: ['kindergartenFarBeach'] },
   { text: 'פיסטוק גר צמוד לגן הילדים, ולמרות בעיית השמיעה שלו הוא מתעורר כל בוקר מבכי הזאטוטים.', rules: ['pistukKindergarten'] },
   { text: 'כשפיסטוק יוצא מהבית הוא הולך בדרך ישרה: קודם לפארק הסמוך כדי להאכיל את היונים, משם למכולת, ומשם לתחנת האוטובוס. הדרך מסוכנת לו בגלל ההתמכרות שלו לממתקים.', rules: ['pistukPark', 'groceryOnWay'] },
   { text: 'גן הילדים ותחנת האוטובוס נמצאים בשני קצוות מנוגדים של העיר.', rules: ['kindergartenBusEnds'] },
@@ -197,13 +202,13 @@ const CLUES = [
   { text: 'הרב התלונן בפני מנהל תחנת הרכבת הקלה שהכריזה מפריעה לתפילות בבית הכנסת הצמוד.', rules: ['trainSynagogue'] },
   { text: 'הרב סירב שבית הכנסת ייבנה ליד מגרש הכדורגל.', rules: ['synagogueNotField'] },
   { text: 'השוטרים מכרו את המכוניות שלהם ומגיעים לעבודה ברכבת הקלה. בדרך ישרה מהרכבת לתחנת המשטרה הם עוצרים בבית הכנסת להניח תפילין.', rules: ['policeSynagogue'] },
-  { text: 'מפקד המשטרה אמר לראש העיר: "מדוע אנחנו נמצאים מקצה לקצה של העיר?"', rules: ['policeFarCityHall'] },
+  { text: 'מפקד המשטרה אמר לראש העיר: "מדוע אנחנו מדברים מקצה לקצה של העיר?"', rules: ['policeFarCityHall'] },
 ];
 
 // Returns [{ text, ok, failed: [ruleIds] }] per clue, plus the general "connected" note
 function checkClues(layout, opts = DEFAULT_OPTS) {
   const byId = Object.fromEntries(checkLayout(layout, opts).map((r) => [r.id, r.ok]));
-  const out = [{ text: 'כל אתר צמוד לפחות לאתר אחד אחר (העיר מחוברת).', rules: ['connected'] }, ...CLUES];
+  const out = [{ text: NOTE, rules: ['connected'] }, ...CLUES];
   return out.map((c) => ({ text: c.text, failed: c.rules.filter((id) => !byId[id]), ok: c.rules.every((id) => byId[id]) }));
 }
 
@@ -215,4 +220,4 @@ function checkLayout(layout, opts = DEFAULT_OPTS) {
   return RULES.map((r) => ({ id: r.id, text: r.text, ok: !!r.check(layout, x) }));
 }
 
-module.exports = { TILES, RULES, CLUES, checkLayout, checkClues, DEFAULT_OPTS, walkDistances, bounds };
+module.exports = { TILES, RULES, CLUES, NOTE, checkLayout, checkClues, DEFAULT_OPTS, walkDistances, bounds };
