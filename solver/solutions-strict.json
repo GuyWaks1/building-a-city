@@ -1,0 +1,66 @@
+{
+ "opts": {
+  "sarahStrict": true,
+  "policeMinSteps": 4
+ },
+ "layouts": [
+  {
+   "sarah": [
+    0,
+    1
+   ],
+   "kindergarten": [
+    0,
+    2
+   ],
+   "field": [
+    0,
+    3
+   ],
+   "school": [
+    0,
+    4
+   ],
+   "mall": [
+    0,
+    0
+   ],
+   "train": [
+    1,
+    0
+   ],
+   "synagogue": [
+    2,
+    0
+   ],
+   "police": [
+    3,
+    0
+   ],
+   "pistuk": [
+    1,
+    2
+   ],
+   "park": [
+    2,
+    2
+   ],
+   "cityHall": [
+    1,
+    4
+   ],
+   "beach": [
+    2,
+    4
+   ],
+   "grocery": [
+    3,
+    2
+   ],
+   "bus": [
+    4,
+    2
+   ]
+  }
+ ]
+}
