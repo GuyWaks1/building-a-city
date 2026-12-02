@@ -8,3 +8,6 @@ solutions*.json
 
 # local Claude settings
 .claude/settings.local.json
+
+# your own photos of arranged cards (kept on this computer, not on GitHub)
+photos/

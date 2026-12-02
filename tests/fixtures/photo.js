@@ -39,3 +39,49 @@ export function gridCards(layout, { x0 = 40, y0 = 40, w = 80, h = 60, gap = 8, j
     w, h,
   }));
 }
+
+// ---- photos made from the real card pictures (public/cards) ----
+import fs from 'node:fs';
+import jpeg from 'jpeg-js';
+
+export function loadCard(id) {
+  const raw = jpeg.decode(fs.readFileSync(new URL(`../../public/cards/${id}.jpg`, import.meta.url)), { useTArray: true });
+  return { data: raw.data, width: raw.width, height: raw.height };
+}
+
+// Lays the real pictures out as `layout` on a table: each card is a white card with the picture
+// cover-cropped inside (like a printed card). light: brightness factor; tint: [r,g,b] multipliers.
+export function cityPhoto(layout, {
+  w = 150, h = 110, gap = 10, border = 6, x0 = 50, y0 = 50, table = [190, 150, 105],
+  light = 1, tint = [1, 1, 1], noise = 6, seed = 2, jitter = 0, cards = {},
+} = {}) {
+  const ps = Object.values(layout);
+  const cols = Math.max(...ps.map((p) => p[1])) + 1, rows = Math.max(...ps.map((p) => p[0])) + 1;
+  const width = x0 * 2 + cols * (w + gap), height = y0 * 2 + rows * (h + gap);
+  const rnd = seeded(seed);
+  const data = new Uint8ClampedArray(width * height * 4);
+  const put = (x, y, r, g, b) => {
+    const n = (rnd() - 0.5) * 2 * noise, p = (y * width + x) * 4;
+    data[p] = r * light * tint[0] + n; data[p + 1] = g * light * tint[1] + n; data[p + 2] = b * light * tint[2] + n; data[p + 3] = 255;
+  };
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) put(x, y, ...table);
+  const truth = [];
+  for (const [id, [r, c]] of Object.entries(layout)) {
+    const pic = cards[id] || (cards[id] = loadCard(id));
+    const cx = Math.round(x0 + c * (w + gap) + (rnd() - 0.5) * 2 * jitter);
+    const cy = Math.round(y0 + r * (h + gap) + (rnd() - 0.5) * 2 * jitter);
+    const bw = w - 2 * border, bh = h - 2 * border;
+    // cover-crop the picture into bw x bh
+    const s = Math.max(bw / pic.width, bh / pic.height), ox = (pic.width - bw / s) / 2, oy = (pic.height - bh / s) / 2;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const X = cx + x, Y = cy + y;
+      if (X < 0 || Y < 0 || X >= width || Y >= height) continue;
+      if (x < border || y < border || x >= w - border || y >= h - border) { put(X, Y, 250, 250, 246); continue; }
+      const sx = Math.min(pic.width - 1, Math.floor(ox + (x - border) / s)), sy = Math.min(pic.height - 1, Math.floor(oy + (y - border) / s));
+      const q = (sy * pic.width + sx) * 4;
+      put(X, Y, pic.data[q], pic.data[q + 1], pic.data[q + 2]);
+    }
+    truth.push({ id, cx: cx + w / 2, cy: cy + h / 2 });
+  }
+  return { image: { data, width, height }, truth };
+}

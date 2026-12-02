@@ -1,4 +1,9 @@
-// Browser helpers: photo -> smaller ImageData for the detector, and drawing the debug view.
+// Browser helpers: photo -> smaller ImageData for the detector, the card pictures' fingerprints,
+// and drawing what was found.
+import { CARD_IMAGES } from '../game/cards.js';
+import { TILE_INFO } from '../game/board.js';
+import { fingerprint } from './recognize.js';
+
 
 // Loads an image URL and scales it so the longer side is at most maxSide (detection doesn't need
 // the full 12 MP and runs much faster on a smaller image).
@@ -19,7 +24,17 @@ export function loadImageData(url, maxSide = 800) {
   });
 }
 
-// Draws the photo (or the foreground mask) with a numbered outline around each card found.
+// Fingerprints of the 14 card pictures, made once and kept for the session.
+let refsPromise = null;
+export function loadReferences() {
+  refsPromise ??= Promise.all(
+    Object.entries(CARD_IMAGES).map(([id, url]) => loadImageData(url, 400).then(({ image }) => [id, fingerprint(image)])),
+  ).then(Object.fromEntries).catch((e) => { refsPromise = null; throw e; });
+  return refsPromise;
+}
+
+// Draws the photo (or the foreground mask) with an outline around each card found: the card's
+// name once recognised (green = sure, orange = please check), otherwise its number.
 export function drawDetection(canvas, image, result, { showMask = false } = {}) {
   const { width: W, height: H } = image;
   canvas.width = W; canvas.height = H;
@@ -36,16 +51,21 @@ export function drawDetection(canvas, image, result, { showMask = false } = {}) 
   }
   const lw = Math.max(2, Math.round(Math.min(W, H) / 200));
   ctx.lineWidth = lw;
-  ctx.font = `600 ${Math.max(12, Math.round(Math.min(W, H) / 28))}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  result.cards.forEach((c, i) => {
-    ctx.strokeStyle = '#ff2d55';
+  const list = result.recognized || result.cards;
+  list.forEach((c, i) => {
+    const colour = !c.id ? '#ff2d55' : c.sure ? '#1f9d55' : '#f08a00';
+    ctx.strokeStyle = colour;
     ctx.strokeRect(c.x + lw / 2, c.y + lw / 2, c.w - lw, c.h - lw);
-    const r = Math.max(10, Math.min(c.w, c.h) / 5);
-    ctx.fillStyle = '#ff2d55';
-    ctx.beginPath(); ctx.arc(c.cx, c.cy, r, 0, Math.PI * 2); ctx.fill();
+    const label = c.id ? TILE_INFO[c.id].short : String(i + 1);
+    const size = Math.max(11, Math.min(c.h / 4.5, c.w / (label.length * 0.62)));
+    ctx.font = `600 ${Math.round(size)}px system-ui, sans-serif`;
+    ctx.direction = 'rtl';
+    const tw = ctx.measureText(label).width + size * 0.8;
+    ctx.fillStyle = colour;
+    ctx.beginPath(); ctx.roundRect(c.cx - tw / 2, c.cy - size * 0.75, tw, size * 1.5, size * 0.5); ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.fillText(String(i + 1), c.cx, c.cy + 1);
+    ctx.fillText(label, c.cx, c.cy + 1);
   });
 }
