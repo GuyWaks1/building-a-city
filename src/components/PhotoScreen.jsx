@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { detectCards } from '../vision/detect.js';
-import { loadImageData, drawDetection } from '../vision/image.js';
+import { recognizeCards } from '../vision/recognize.js';
+import { loadImageData, loadReferences, drawDetection } from '../vision/image.js';
 
-// Take a photo of the arranged cards (or pick one from the gallery). The app finds the cards and
-// shows them outlined (test view). Recognising which card is which comes in 3.3–3.4.
+// Take a photo of the arranged cards (or pick one from the gallery). The app finds the cards,
+// recognises each one and shows its name on the photo. Placing them on the board comes in 3.4.
 export default function PhotoScreen({ onBack }) {
   const [photo, setPhoto] = useState(null); // { url, width, height }
   const [found, setFound] = useState(null); // { image, result, ms } | { error }
@@ -20,10 +21,11 @@ export default function PhotoScreen({ onBack }) {
     if (!photo) return;
     let live = true;
     setFound(null);
-    loadImageData(photo.url)
-      .then(({ image }) => new Promise((done) => setTimeout(() => {
+    Promise.all([loadImageData(photo.url), loadReferences()])
+      .then(([{ image }, refs]) => new Promise((done) => setTimeout(() => {
         const t = performance.now();
         const result = detectCards(image);
+        result.recognized = recognizeCards(image, result.cards, refs);
         done({ image, result, ms: Math.round(performance.now() - t) });
       }, 30)))
       .then((f) => live && setFound(f))
@@ -47,6 +49,7 @@ export default function PhotoScreen({ onBack }) {
   };
 
   const n = found?.result?.cards.length;
+  const unsure = found?.result?.recognized.filter((c) => !c.sure).length ?? 0;
 
   return (
     <main className="screen">
@@ -75,7 +78,7 @@ export default function PhotoScreen({ onBack }) {
             <img src={photo.url} alt="התמונה שצילמתם" />
           )}
           <figcaption aria-live="polite">
-            {!found && 'מחפשים את הקלפים…'}
+            {!found && 'מזהים את הקלפים…'}
             {found?.error && 'לא הצלחנו לקרוא את התמונה. נסו לצלם שוב.'}
             {found?.result && (
               <>
@@ -83,6 +86,7 @@ export default function PhotoScreen({ onBack }) {
                   {n === 14 ? 'נמצאו כל 14 הקלפים' : n === 0 ? 'לא נמצאו קלפים' : `נמצאו ${n} קלפים מתוך 14`}
                 </strong>
                 {n !== 14 && <span> – כדאי לצלם שוב מלמעלה, על משטח חלק.</span>}
+                {n > 0 && (unsure ? <span> · {unsure === 1 ? 'קלף אחד מסומן בכתום – כדאי לבדוק אותו' : `${unsure} קלפים מסומנים בכתום – כדאי לבדוק אותם`}</span> : <span> · כל הקלפים זוהו בביטחון</span>)}
                 <span className="tech"> <bdi>({found.ms} ms)</bdi></span>
               </>
             )}
@@ -93,7 +97,7 @@ export default function PhotoScreen({ onBack }) {
               תצוגת בדיקה: מה נחשב קלף (לבן) ומה שולחן (שחור)
             </label>
           )}
-          <p className="hint">זיהוי איזה קלף נמצא בכל משבצת יגיע בשלב הבא. בינתיים אפשר לבנות את העיר בבנייה ידנית.</p>
+          <p className="hint">בשלב הבא העיר מהתמונה תעבור ללוח, שם אפשר לתקן קלף ולבדוק את העיר.</p>
         </figure>
       )}
 
