@@ -64,7 +64,10 @@ export function drawDetection(canvas, image, result, { showMask = false } = {}) 
     ctx.direction = 'rtl';
     const tw = ctx.measureText(label).width + size * 0.8;
     ctx.fillStyle = colour;
-    ctx.beginPath(); ctx.roundRect(c.cx - tw / 2, c.cy - size * 0.75, tw, size * 1.5, size * 0.5); ctx.fill();
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(c.cx - tw / 2, c.cy - size * 0.75, tw, size * 1.5, size * 0.5);
+    else ctx.rect(c.cx - tw / 2, c.cy - size * 0.75, tw, size * 1.5); // iOS 15 and older
+    ctx.fill();
     ctx.fillStyle = '#fff';
     ctx.fillText(label, c.cx, c.cy + 1);
   });

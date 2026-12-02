@@ -3,6 +3,7 @@ import Board from './components/Board.jsx';
 import Result from './components/Result.jsx';
 import PhotoScreen from './components/PhotoScreen.jsx';
 import { saveBoard } from './game/storage.js';
+import InstallHint from './components/InstallHint.jsx';
 
 // Home screen: photo (reading the cards comes in phase 3) or manual board.
 const ACTIONS = [
@@ -51,6 +52,8 @@ export default function App() {
           </button>
         ))}
       </section>
+
+      <InstallHint />
 
       <footer className="foot">15 תנאים · 14 אתרים · פתרון אחד נכון</footer>
     </main>
