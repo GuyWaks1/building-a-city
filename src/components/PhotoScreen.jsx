@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { detectCards } from '../vision/detect.js';
 import { recognizeCards } from '../vision/recognize.js';
 import { loadImageData, loadReferences, drawDetection } from '../vision/image.js';
+import { placeOnGrid } from '../vision/grid.js';
 
 // Take a photo of the arranged cards (or pick one from the gallery). The app finds the cards,
-// recognises each one and shows its name on the photo. Placing them on the board comes in 3.4.
-export default function PhotoScreen({ onBack }) {
+// recognises each one and shows its name on the photo, then puts the city on the board to check.
+export default function PhotoScreen({ onBack, onUse }) {
   const [photo, setPhoto] = useState(null); // { url, width, height }
   const [found, setFound] = useState(null); // { image, result, ms } | { error }
   const [showMask, setShowMask] = useState(false);
@@ -26,6 +27,7 @@ export default function PhotoScreen({ onBack }) {
         const t = performance.now();
         const result = detectCards(image);
         result.recognized = recognizeCards(image, result.cards, refs);
+        result.placed = placeOnGrid(result.recognized, result.card);
         done({ image, result, ms: Math.round(performance.now() - t) });
       }, 30)))
       .then((f) => live && setFound(f))
@@ -50,6 +52,7 @@ export default function PhotoScreen({ onBack }) {
 
   const n = found?.result?.cards.length;
   const unsure = found?.result?.recognized.filter((c) => !c.sure).length ?? 0;
+  const canUse = Object.keys(found?.result?.placed?.layout ?? {}).length > 0;
 
   return (
     <main className="screen">
@@ -97,14 +100,19 @@ export default function PhotoScreen({ onBack }) {
               תצוגת בדיקה: מה נחשב קלף (לבן) ומה שולחן (שחור)
             </label>
           )}
-          <p className="hint">בשלב הבא העיר מהתמונה תעבור ללוח, שם אפשר לתקן קלף ולבדוק את העיר.</p>
+          
         </figure>
       )}
 
       <footer className="board-foot">
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onFile} />
         <input ref={galleryRef} type="file" accept="image/*" hidden onChange={onFile} />
-        <button type="button" className="primary" onClick={() => cameraRef.current.click()}>
+        {canUse && (
+          <button type="button" className="primary" onClick={() => onUse(found.result.placed)}>
+            העברה ללוח ובדיקה
+          </button>
+        )}
+        <button type="button" className={canUse ? 'toggle' : 'primary'} onClick={() => cameraRef.current.click()}>
           {photo ? 'צילום מחדש' : 'צילום'}
         </button>
         <button type="button" className="toggle" onClick={() => galleryRef.current.click()}>בחירת תמונה מהגלריה</button>

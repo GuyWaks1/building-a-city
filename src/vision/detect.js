@@ -37,10 +37,12 @@ export function detectCards(img, { expected = 14 } = {}) {
 
   const r = Math.max(1, Math.round(Math.min(W, H) / 250));
   mask = erode(dilate(mask, W, H, 1), W, H, 1); // close 1px breaks in outlines
+  const raw = mask.slice(); // what the photo shows, before filling (an enclosed patch of table stays empty here)
   fillHoles(mask, W, H); // a closed outline becomes a whole card
   mask = dilate(erode(mask, W, H, r), W, H, r); // open: drop specks, grain lines and stray edges
 
   const blobs = components(mask, W, H).filter((b) => b.area > N * 0.001);
+  for (const b of blobs) b.raw = raw;
   if (!blobs.length) return { cards: [], card: null, mask, background, threshold };
 
   const card = cardSize(blobs, expected);
@@ -54,7 +56,7 @@ export function detectCards(img, { expected = 14 } = {}) {
     const cw = b.w / nc, ch = b.h / nr;
     for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
       const x = b.x + i * cw, y = b.y + j * ch;
-      if (coverage(b.labels, b.label, W, x, y, cw, ch) > 0.5) cards.push(rect(x, y, cw, ch));
+      if (isCard(b, x, y, cw, ch)) cards.push(rect(x, y, cw, ch));
     }
   }
   cards.sort((a, b) => a.cy - b.cy || a.cx - b.cx);
@@ -206,12 +208,25 @@ function components(mask, W, H) {
 }
 
 // cells of a blob's bounding box (split c x r) that the blob mostly covers
+// amb: how far the cells are from clearly full or clearly empty (0 = all clear-cut)
 function cellsCovered(b, c, r) {
-  if (c === 1 && r === 1) return 1;
   const cw = b.w / c, ch = b.h / r;
-  let n = 0;
-  for (let j = 0; j < r; j++) for (let i = 0; i < c; i++) if (coverage(b.labels, b.label, b.W, b.x + i * cw, b.y + j * ch, cw, ch) > 0.5) n++;
-  return n;
+  let n = 0, amb = 0;
+  for (let j = 0; j < r; j++) for (let i = 0; i < c; i++) {
+    const x = b.x + i * cw, y = b.y + j * ch;
+    const cov = coverage(b.labels, b.label, b.W, x, y, cw, ch);
+    if (isCard(b, x, y, cw, ch, cov)) n++;
+    // judged on the unfilled photo: filling can make a whole group of cards one solid block
+    const seen = b.raw ? coverage(b.raw, 1, b.W, x, y, cw, ch) : cov;
+    amb += Math.min(seen, 1 - seen) * 2;
+  }
+  return { n, amb, cells: c * r };
+}
+
+// a cell holds a card if the blob mostly covers it AND the photo really shows something there
+// (not a patch of table that cards happen to surround on all sides)
+function isCard(b, x, y, w, h, cov = coverage(b.labels, b.label, b.W, x, y, w, h)) {
+  return cov > 0.5 && (!b.raw || coverage(b.raw, 1, b.W, x, y, w, h) > 0.3);
 }
 
 function coverage(labels, label, W, x, y, w, h) {
@@ -231,20 +246,23 @@ function cardSize(blobs, expected) {
     const medA = areas[areas.length >> 1];
     const like = singles.filter((b) => b.area > medA * 0.6 && b.area < medA * 1.5);
     const med = (k) => like.map((b) => b[k]).sort((a, b) => a - b)[like.length >> 1];
-    // only trust the singles if there are a few of them, or nothing else
-    if (like.length >= 3 || like.length === blobs.length) return { w: med('w'), h: med('h') };
+    // only trust the singles if there are a few of them (one big rectangle may be many cards)
+    if (like.length >= 3) return { w: med('w'), h: med('h') };
   }
   const big = blobs.reduce((a, b) => (b.area > a.area ? b : a));
   let best = null;
   for (let nc = 1; nc <= 10; nc++) for (let nr = 1; nr <= 10; nr++) {
     const w = big.w / nc, h = big.h / nr;
-    let count = 0;
+    let count = 0, amb = 0, cells = 0;
     for (const b of blobs) {
       const c = Math.max(1, Math.round(b.w / w)), r = Math.max(1, Math.round(b.h / h));
-      count += cellsCovered(b, c, r);
+      const s = cellsCovered(b, c, r);
+      count += s.n; amb += s.amb; cells += s.cells;
     }
+    // a split along the real card edges leaves every cell either full or empty; a wrong split
+    // cuts through cards and leaves half-covered cells
     const shape = Math.abs(Math.log(w / h));
-    const score = Math.abs(count - expected) + 3 * Math.max(0, shape - Math.log(1.8));
+    const score = Math.abs(count - expected) + 6 * (amb / Math.max(1, cells)) + 3 * Math.max(0, shape - Math.log(1.8));
     if (!best || score < best.score - 1e-9) best = { score, w, h };
   }
   return { w: best.w, h: best.h };

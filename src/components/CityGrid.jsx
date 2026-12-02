@@ -18,7 +18,7 @@ export default function CityGrid({ layout, view = viewBounds(layout), onCell, ma
             <div className="grid-row" role="row" key={r}>
               {cols.map((c) => {
                 const id = tileAt(layout, [r, c]);
-                const cls = 'cell' + (id ? ` filled k-${TILE_INFO[id].kind}` : '') + (id && mark ? ' ' + mark(id) : '');
+                const cls = 'cell' + (id ? ` filled k-${TILE_INFO[id].kind}` : '') + (id && mark && mark(id) ? ' ' + mark(id) : '');
                 const name = id ? TILES[id] : 'משבצת ריקה';
                 return onCell ? (
                   <button key={c} type="button" role="gridcell" className={cls} onClick={() => onCell([r, c])} aria-label={name}>
