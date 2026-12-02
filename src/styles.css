@@ -272,3 +272,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .photo { margin: 0; display: grid; gap: 8px; }
 .photo img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 12px; background: var(--sheet); border: 1px solid var(--line); }
 .photo figcaption { color: var(--muted); font-size: 0.92rem; }
+.photo-canvas { width: 100%; height: auto; max-height: 62vh; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); }
+.photo figcaption .ok { color: var(--good); }
+.photo figcaption .warn { color: var(--bad); }
+.photo .tech { color: var(--muted); font-size: 0.8rem; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.92rem; color: var(--muted); }
+.check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }

@@ -1,14 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
+import { detectCards } from '../vision/detect.js';
+import { loadImageData, drawDetection } from '../vision/image.js';
 
-// Take a photo of the arranged cards (or pick one from the gallery) and preview it.
-// Reading the cards from the photo comes in the next steps (3.2–3.4).
+// Take a photo of the arranged cards (or pick one from the gallery). The app finds the cards and
+// shows them outlined (test view). Recognising which card is which comes in 3.3–3.4.
 export default function PhotoScreen({ onBack }) {
-  const [photo, setPhoto] = useState(null); // { url, name, width, height }
+  const [photo, setPhoto] = useState(null); // { url, width, height }
+  const [found, setFound] = useState(null); // { image, result, ms } | { error }
+  const [showMask, setShowMask] = useState(false);
   const cameraRef = useRef(null);
   const galleryRef = useRef(null);
+  const canvasRef = useRef(null);
 
   // free the previous object URL when the photo changes or the screen closes
   useEffect(() => () => photo && URL.revokeObjectURL(photo.url), [photo]);
+
+  // find the cards once a photo is chosen
+  useEffect(() => {
+    if (!photo) return;
+    let live = true;
+    setFound(null);
+    loadImageData(photo.url)
+      .then(({ image }) => new Promise((done) => setTimeout(() => {
+        const t = performance.now();
+        const result = detectCards(image);
+        done({ image, result, ms: Math.round(performance.now() - t) });
+      }, 30)))
+      .then((f) => live && setFound(f))
+      .catch(() => live && setFound({ error: true }));
+    return () => { live = false; };
+  }, [photo]);
+
+  useEffect(() => {
+    if (found?.result && canvasRef.current) drawDetection(canvasRef.current, found.image, found.result, { showMask });
+  }, [found, showMask]);
 
   const onFile = (e) => {
     const file = e.target.files?.[0];
@@ -16,10 +41,12 @@ export default function PhotoScreen({ onBack }) {
     if (!file) return;
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => setPhoto({ url, name: file.name, width: img.naturalWidth, height: img.naturalHeight });
+    img.onload = () => setPhoto({ url, width: img.naturalWidth, height: img.naturalHeight });
     img.onerror = () => { URL.revokeObjectURL(url); alert('לא הצלחנו לפתוח את התמונה. נסו תמונה אחרת.'); };
     img.src = url;
   };
+
+  const n = found?.result?.cards.length;
 
   return (
     <main className="screen">
@@ -42,10 +69,31 @@ export default function PhotoScreen({ onBack }) {
 
       {photo && (
         <figure className="photo">
-          <img src={photo.url} alt="התמונה שצילמתם" />
-          <figcaption>
-            <bdi>{photo.width}×{photo.height}</bdi> · זיהוי הקלפים מהתמונה יגיע בקרוב. בינתיים אפשר לבנות את העיר בבנייה ידנית.
+          {found?.result ? (
+            <canvas ref={canvasRef} className="photo-canvas" role="img" aria-label={`התמונה עם ${n} קלפים מסומנים`} />
+          ) : (
+            <img src={photo.url} alt="התמונה שצילמתם" />
+          )}
+          <figcaption aria-live="polite">
+            {!found && 'מחפשים את הקלפים…'}
+            {found?.error && 'לא הצלחנו לקרוא את התמונה. נסו לצלם שוב.'}
+            {found?.result && (
+              <>
+                <strong className={n === 14 ? 'ok' : 'warn'}>
+                  {n === 14 ? 'נמצאו כל 14 הקלפים' : n === 0 ? 'לא נמצאו קלפים' : `נמצאו ${n} קלפים מתוך 14`}
+                </strong>
+                {n !== 14 && <span> – כדאי לצלם שוב מלמעלה, על משטח חלק.</span>}
+                <span className="tech"> <bdi>({found.ms} ms)</bdi></span>
+              </>
+            )}
           </figcaption>
+          {found?.result && (
+            <label className="check">
+              <input type="checkbox" checked={showMask} onChange={(e) => setShowMask(e.target.checked)} />
+              תצוגת בדיקה: מה נחשב קלף (לבן) ומה שולחן (שחור)
+            </label>
+          )}
+          <p className="hint">זיהוי איזה קלף נמצא בכל משבצת יגיע בשלב הבא. בינתיים אפשר לבנות את העיר בבנייה ידנית.</p>
         </figure>
       )}
 
