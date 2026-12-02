@@ -1,6 +1,18 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { minimal2023Preset, createAppleSplashScreens, combinePresetAndAppleSplashScreens } from '@vite-pwa/assets-generator/config';
+
+// launch screens for every iPhone and iPad size: the icon on the app's paper colour (dark in dark mode)
+const preset = combinePresetAndAppleSplashScreens(
+  minimal2023Preset,
+  createAppleSplashScreens({
+    padding: 0.35,
+    resizeOptions: { background: '#f3f5f2', fit: 'contain' },
+    darkResizeOptions: { background: '#121816', fit: 'contain' },
+    linkMediaOptions: { log: false, addMediaScreen: true, basePath: '', xhtml: false },
+  }),
+);
 
 // Served from GitHub Pages at https://guywaks1.github.io/building-a-city/
 const BASE = '/building-a-city/';
@@ -12,7 +24,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       // icons (home screen, favicon, apple-touch-icon) are generated from this one SVG
-      pwaAssets: { image: 'public/icon.svg', preset: 'minimal-2023' },
+      pwaAssets: { image: 'public/icon.svg', preset, includeHtmlHeadLinks: true },
       manifest: {
         name: 'בניית עיר',
         short_name: 'בניית עיר',
@@ -28,6 +40,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
+        // launch screens are only read by iOS when the app is added to the home screen
+        globIgnores: ['**/apple-splash-*'],
       },
     }),
   ],
