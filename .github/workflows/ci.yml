@@ -17,5 +17,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Tests (rules, the answer, full search finds exactly one city)
+        run: npm test
       - name: Clues have exactly one answer under every accepted reading
         run: npm run readings

@@ -3,9 +3,8 @@ dist/
 .DS_Store
 *.log
 
-# generated search results; only the final answer is kept
-solver/solutions*.json
-!solver/solutions-strict.json
+# generated search results; the answer lives in src/game/answer.js
+solutions*.json
 
 # local Claude settings
 .claude/settings.local.json
