@@ -6,7 +6,10 @@
 // in more than one way by a player; every reading we accept must give exactly the one answer.
 //
 // Usage: node tools/readings.js      (exit code 1 if an accepted reading has != 1 answer)
-const { checkLayout } = require('../solver/rules');
+// Tests import runReadings() and get the same results without printing.
+import { pathToFileURL } from 'node:url';
+import { checkLayout } from '../src/game/rules.js';
+import { ANSWER } from '../src/game/answer.js';
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const k = (r, c) => r + ',' + c;
@@ -123,16 +126,23 @@ const INFO = [
 ];
 
 const sig = (L) => Object.keys(L).sort().map((id) => id + L[id]).join('|');
-let ok = true, answer = null;
-for (const [name, over] of ACCEPTED) {
-  const sols = solve({ ...BASE, ...over });
-  answer ??= sols[0];
-  const good = sols.length === 1 && sig(sols[0]) === sig(answer);
-  if (!good) ok = false;
-  console.log(`${good ? 'ok  ' : 'FAIL'} ${sols.length} answer(s) – ${name}`);
+
+// Returns { ok, accepted: [{ name, count, good }], agrees, info: [{ name, count }] }.
+// "good" = exactly one answer, and it is src/game/answer.js.
+export function runReadings({ withInfo = true } = {}) {
+  const accepted = ACCEPTED.map(([name, over]) => {
+    const sols = solve({ ...BASE, ...over });
+    return { name, count: sols.length, good: sols.length === 1 && sig(sols[0]) === sig(ANSWER) };
+  });
+  const agrees = checkLayout(ANSWER).every((r) => r.ok);
+  const info = withInfo ? INFO.map(([name, over]) => ({ name, count: solve({ ...BASE, ...over }).length })) : [];
+  return { ok: agrees && accepted.every((a) => a.good), accepted, agrees, info };
 }
-const agrees = answer && checkLayout(answer).every((r) => r.ok);
-if (!agrees) ok = false;
-console.log(`${agrees ? 'ok  ' : 'FAIL'} solver/rules.js accepts the same answer`);
-for (const [name, over] of INFO) console.log(`info ${solve({ ...BASE, ...over }).length} answer(s) – ${name}`);
-process.exit(ok ? 0 : 1);
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const res = runReadings();
+  for (const a of res.accepted) console.log(`${a.good ? 'ok  ' : 'FAIL'} ${a.count} answer(s) – ${a.name}`);
+  console.log(`${res.agrees ? 'ok  ' : 'FAIL'} src/game/rules.js accepts the same answer`);
+  for (const i of res.info) console.log(`info ${i.count} answer(s) – ${i.name}`);
+  process.exit(res.ok ? 0 : 1);
+}

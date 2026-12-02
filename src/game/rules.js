@@ -1,9 +1,9 @@
 // Rules of "תרגיל בניית עיר" as code.
 // A layout is { tileId: [row, col] }. Row 0 = north (top of photo), col 0 = west.
 // The main road (כביש מהיר) is not a tile: it runs along the west edge, next to column 0.
-// This module is shared by the solver and (later) the app's checker.
+// This module is shared by the app's checker and the tools in tools/.
 
-const TILES = {
+export const TILES = {
   mall: 'קניון',
   sarah: 'הבית של שרה',
   kindergarten: 'גן ילדים',
@@ -24,7 +24,7 @@ const key = (r, c) => r + ',' + c;
 const manhattan = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
 const adjacent = (a, b) => manhattan(a, b) === 1;
 
-function bounds(layout) {
+export function bounds(layout) {
   let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
   for (const [r, c] of Object.values(layout)) {
     if (r < minR) minR = r; if (r > maxR) maxR = r;
@@ -34,7 +34,7 @@ function bounds(layout) {
 }
 
 // Walking distance: steps from tile to tile, only up/down/left/right, only over tiles.
-function walkDistances(layout, from, skip) {
+export function walkDistances(layout, from, skip) {
   const occ = new Map();
   for (const [id, p] of Object.entries(layout)) if (id !== skip) occ.set(key(p[0], p[1]), id);
   const dist = { [from]: 0 };
@@ -51,7 +51,7 @@ function walkDistances(layout, from, skip) {
 }
 
 // Each rule: { id, text (original Hebrew condition), check(layout, ctx) -> boolean }
-const RULES = [
+export const RULES = [
   {
     id: 'connected',
     text: 'יש למקם כל אתר כך שיהיה צמוד לפחות לאתר אחד אחר (והעיר מחוברת)',
@@ -184,10 +184,10 @@ const RULES = [
 
 // The general note on the game sheet (checked by the 'connected' rule; walking is only between
 // side-by-side tiles, which is how walkDistances and the straight-line rules work).
-const NOTE = 'כל אתר צמוד לפחות לאתר אחד אחר. הולכים רק מאתר לאתר צמוד – לא באלכסון ולא דרך משבצת ריקה.';
+export const NOTE = 'כל אתר צמוד לפחות לאתר אחד אחר. הולכים רק מאתר לאתר צמוד – לא באלכסון ולא דרך משבצת ריקה.';
 
 // The sentences players read. Each clue is checked by one or more rules above.
-const CLUES = [
+export const CLUES = [
   { text: 'מגרש הכדורגל נמצא בחלק הצפוני ביותר של העיר.', rules: ['fieldNorth'] },
   { text: 'ממערב לעיר עובר כביש ראשי ארוך מאוד, ולאחרונה נבנה קניון צמוד אליו.', rules: ['mallRoad'] },
   { text: 'שרה כבר לא סוגרת את חלונות הבית בגלל רעש המשאיות מהכביש, מאז שנפתחו הרבה חנויות חדשות ממש ליד הבית שלה.', rules: ['sarahQuiet'] },
@@ -205,19 +205,19 @@ const CLUES = [
   { text: 'מפקד המשטרה אמר לראש העיר: "מדוע אנחנו מדברים מקצה לקצה של העיר?"', rules: ['policeFarCityHall'] },
 ];
 
+// sarahStrict: clue 3 means the mall is right next to Sarah, west of her (false = only "not by the road")
+export const DEFAULT_OPTS = { sarahStrict: true };
+
 // Returns [{ text, ok, failed: [ruleIds] }] per clue, plus the general "connected" note
-function checkClues(layout, opts = DEFAULT_OPTS) {
+export function checkClues(layout, opts = DEFAULT_OPTS) {
   const byId = Object.fromEntries(checkLayout(layout, opts).map((r) => [r.id, r.ok]));
   const out = [{ text: NOTE, rules: ['connected'] }, ...CLUES];
   return out.map((c) => ({ text: c.text, failed: c.rules.filter((id) => !byId[id]), ok: c.rules.every((id) => byId[id]) }));
 }
 
-const DEFAULT_OPTS = { sarahStrict: true, policeMinSteps: 4 };
-
 // Returns [{ id, text, ok }]
-function checkLayout(layout, opts = DEFAULT_OPTS) {
+export function checkLayout(layout, opts = DEFAULT_OPTS) {
   const x = { b: bounds(layout), opts };
   return RULES.map((r) => ({ id: r.id, text: r.text, ok: !!r.check(layout, x) }));
 }
 
-module.exports = { TILES, RULES, CLUES, NOTE, checkLayout, checkClues, DEFAULT_OPTS, walkDistances, bounds };
