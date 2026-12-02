@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import Board from './components/Board.jsx';
 import Result from './components/Result.jsx';
+import PhotoScreen from './components/PhotoScreen.jsx';
 
-// Home screen. The photo reader (phase 3) plugs into the first action.
+// Home screen: photo (reading the cards comes in phase 3) or manual board.
 const ACTIONS = [
-  { id: 'photo', title: 'צילום העיר', text: 'מצלמים את הקלפים המסודרים, והאפליקציה מזהה איזה קלף נמצא איפה.', phase: 'בקרוב' },
+  { id: 'photo', title: 'צילום העיר', text: 'מצלמים את הקלפים המסודרים, והאפליקציה מזהה איזה קלף נמצא איפה.' },
   { id: 'manual', title: 'בנייה ידנית', text: 'מסדרים את הקלפים על לוח בטלפון, בלי צילום.' },
 ];
 
@@ -12,6 +13,7 @@ export default function App() {
   const [screen, setScreen] = useState('home');
   const [checked, setChecked] = useState(null); // layout sent to the result screen
   if (screen === 'result' && checked) return <Result layout={checked} onBack={() => setScreen('manual')} />;
+  if (screen === 'photo') return <PhotoScreen onBack={() => setScreen('home')} />;
   if (screen === 'manual') {
     return <Board onBack={() => setScreen('home')} onCheck={(L) => { setChecked(L); setScreen('result'); }} />;
   }

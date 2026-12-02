@@ -3,6 +3,7 @@ import { TILES } from '../game/rules.js';
 import { TILE_IDS, TILE_INFO, tileAt, placeCard, clearCell, cleanLayout } from '../game/board.js';
 import { isComplete } from '../game/score.js';
 import CityGrid from './CityGrid.jsx';
+import { cardImage } from '../game/cards.js';
 
 const STORE = 'board-v1';
 function loadLayout() {
@@ -77,7 +78,8 @@ function Picker({ current, layout, onChoose, onClear, onClose }) {
           {TILE_IDS.filter((id) => id !== current).map((id) => (
             <li key={id}>
               <button type="button" className={`card k-${TILE_INFO[id].kind}`} onClick={() => onChoose(id)}>
-                <span>{TILES[id]}</span>
+                <img className="card-img" src={cardImage(id)} alt="" />
+                <span className="card-name">{TILES[id]}</span>
                 {layout[id] && <span className="on-board">{current ? 'החלפה' : 'הזזה'}</span>}
               </button>
             </li>
