@@ -27,7 +27,7 @@ export default defineConfig({
         theme_color: '#1f6f5c',
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
       },
     }),
   ],

@@ -244,3 +244,38 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .cell.right { box-shadow: inset 0 0 0 3px var(--good); }
 .cell.wrong { box-shadow: inset 0 0 0 3px var(--bad); }
 .board.small .cell:active { transform: none; }
+
+/* ---------- card pictures ---------- */
+.cell.filled { position: relative; overflow: hidden; padding: 0; }
+.cell-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.cell-label {
+  position: absolute; inset-inline: 0; bottom: 0;
+  padding: 1px 2px; line-height: 1.15;
+  background: color-mix(in srgb, var(--sheet) 86%, transparent);
+  font-size: clamp(0.55rem, calc(var(--cell) * 0.17), 0.78rem);
+}
+.cell.filled { border-width: 2px; border-color: var(--tile-edge, transparent); }
+.k-shop { --tile-edge: #d8b800; } .k-home { --tile-edge: #e0973a; } .k-learn { --tile-edge: #5c8fd6; }
+.k-move { --tile-edge: #d7646f; } .k-green { --tile-edge: #58a85a; } .k-public { --tile-edge: #8a6fc8; }
+.k-sea { --tile-edge: #3aaab5; }
+.cell.right, .cell.wrong { border-width: 3px; box-shadow: none; }
+.cell.right { border-color: var(--good); } .cell.wrong { border-color: var(--bad); }
+
+.card { justify-content: flex-start; padding: 6px; }
+.card-img { width: 48px; height: 36px; object-fit: cover; border-radius: 6px; flex: none; }
+.card-name { flex: 1; line-height: 1.25; }
+
+/* ---------- photo screen ---------- */
+.tips { background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
+.tips h2 { font-family: var(--display); font-weight: 500; font-size: 1.1rem; margin: 0 0 6px; }
+.tips ul { margin: 0; padding-inline-start: 1.2em; display: grid; gap: 4px; }
+.photo { margin: 0; display: grid; gap: 8px; }
+.photo img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 12px; background: var(--sheet); border: 1px solid var(--line); }
+.photo figcaption { color: var(--muted); font-size: 0.92rem; }
+.photo-canvas { width: 100%; height: auto; max-height: 62vh; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); }
+.photo figcaption .ok { color: var(--good); }
+.photo figcaption .warn { color: var(--bad); }
+.photo .tech { color: var(--muted); font-size: 0.8rem; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.92rem; color: var(--muted); }
+.check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.cell.unsure { border: 3px solid #f08a00; box-shadow: 0 0 0 2px color-mix(in srgb, #f08a00 35%, transparent); }
