@@ -1,10 +1,21 @@
-// Home screen. The board editor (phase 2) and photo reader (phase 3) plug into the two actions.
+import { useState } from 'react';
+import Board from './components/Board.jsx';
+import Result from './components/Result.jsx';
+
+// Home screen. The photo reader (phase 3) plugs into the first action.
 const ACTIONS = [
   { id: 'photo', title: 'צילום העיר', text: 'מצלמים את הקלפים המסודרים, והאפליקציה מזהה איזה קלף נמצא איפה.', phase: 'בקרוב' },
-  { id: 'manual', title: 'בנייה ידנית', text: 'מסדרים את הקלפים על לוח בטלפון, בלי צילום.', phase: 'בקרוב' },
+  { id: 'manual', title: 'בנייה ידנית', text: 'מסדרים את הקלפים על לוח בטלפון, בלי צילום.' },
 ];
 
 export default function App() {
+  const [screen, setScreen] = useState('home');
+  const [checked, setChecked] = useState(null); // layout sent to the result screen
+  if (screen === 'result' && checked) return <Result layout={checked} onBack={() => setScreen('manual')} />;
+  if (screen === 'manual') {
+    return <Board onBack={() => setScreen('home')} onCheck={(L) => { setChecked(L); setScreen('result'); }} />;
+  }
+
   return (
     <main className="home">
       <header className="home-head">
@@ -17,10 +28,10 @@ export default function App() {
 
       <section className="actions" aria-label="מה עושים">
         {ACTIONS.map((a) => (
-          <button key={a.id} className="action" type="button" disabled>
+          <button key={a.id} className="action" type="button" disabled={!!a.phase} onClick={() => setScreen(a.id)}>
             <span className="action-title">{a.title}</span>
             <span className="action-text">{a.text}</span>
-            <span className="tag">{a.phase}</span>
+            {a.phase && <span className="tag">{a.phase}</span>}
           </button>
         ))}
       </section>
