@@ -7,7 +7,20 @@ and how close the city is to the correct answer.
 
 Everything runs on the phone and is free: no paid AI, hosted on GitHub Pages.
 
+App: https://guywaks1.github.io/building-a-city/ (deployed from `main`)
+
+## Running it
+
+```
+npm install
+npm run dev       # local development
+npm run build     # production build into dist/
+```
+
 ## Folders
+
+- `src/` – the React app (Hebrew, right-to-left, installable on the iPhone home screen).
+- `public/icon.svg` – the app icon; all home-screen icon sizes are generated from it on build.
 
 - `solver/` – the game rules as code (`rules.js`) and a search (`solve.js`) that finds
   every layout satisfying all clues. The current clues have exactly one answer.

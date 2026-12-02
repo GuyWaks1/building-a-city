@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#1f6f5c"/>
+  <!-- main road on the west -->
+  <rect x="64" y="72" width="44" height="368" rx="10" fill="#1d2a26"/>
+  <rect x="82" y="100" width="8" height="40" rx="4" fill="#f3f5f2"/>
+  <rect x="82" y="236" width="8" height="40" rx="4" fill="#f3f5f2"/>
+  <rect x="82" y="372" width="8" height="40" rx="4" fill="#f3f5f2"/>
+  <!-- city tiles -->
+  <rect x="132" y="72" width="96" height="96" rx="14" fill="#fff2a8"/>
+  <rect x="244" y="72" width="96" height="96" rx="14" fill="#fde7c8"/>
+  <rect x="356" y="72" width="96" height="96" rx="14" fill="#d9e8fb"/>
+  <rect x="132" y="184" width="96" height="96" rx="14" fill="#f9d9dc"/>
+  <rect x="244" y="184" width="96" height="96" rx="14" fill="#d6f0d2"/>
+  <rect x="356" y="184" width="96" height="96" rx="14" fill="#e6def7"/>
+  <rect x="132" y="296" width="96" height="96" rx="14" fill="#e6def7"/>
+  <rect x="244" y="296" width="96" height="96" rx="14" fill="#fff2a8"/>
+  <rect x="356" y="296" width="96" height="96" rx="14" fill="#c9eef2"/>
+</svg>
