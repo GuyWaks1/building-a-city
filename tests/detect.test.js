@@ -58,6 +58,14 @@ describe('finding cards in a photo', () => {
     expectFound(found, cards);
   });
 
+  it('does not count an empty square that cards surround on all sides', () => {
+    // a ring of touching cards around an empty middle square
+    const ring = { a: [0, 0], b: [0, 1], c: [0, 2], d: [1, 0], e: [1, 2], f: [2, 0], g: [2, 1], h: [2, 2] };
+    const cards = gridCards(ring, { gap: 1 });
+    const { cards: found } = detectCards(makePhoto({ width: 360, height: 300, cards }), { expected: 8 });
+    expectFound(found, cards, 8);
+  });
+
   it('finds fewer cards when some are missing', () => {
     const { bus, grocery, ...rest } = ANSWER;
     const cards = gridCards(rest, { gap: 10 });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Board from './components/Board.jsx';
 import Result from './components/Result.jsx';
 import PhotoScreen from './components/PhotoScreen.jsx';
+import { saveBoard } from './game/storage.js';
 
 // Home screen: photo (reading the cards comes in phase 3) or manual board.
 const ACTIONS = [
@@ -12,10 +13,23 @@ const ACTIONS = [
 export default function App() {
   const [screen, setScreen] = useState('home');
   const [checked, setChecked] = useState(null); // layout sent to the result screen
+  const [fromPhoto, setFromPhoto] = useState(false); // board holds a city read from a photo
+  const [unsure, setUnsure] = useState([]); // cards from the photo still to check
   if (screen === 'result' && checked) return <Result layout={checked} onBack={() => setScreen('manual')} />;
-  if (screen === 'photo') return <PhotoScreen onBack={() => setScreen('home')} />;
+  if (screen === 'photo') {
+    const use = ({ layout, unsure: u }) => { saveBoard(layout); setUnsure(u); setFromPhoto(true); setScreen('manual'); };
+    return <PhotoScreen onBack={() => setScreen('home')} onUse={use} />;
+  }
   if (screen === 'manual') {
-    return <Board onBack={() => setScreen('home')} onCheck={(L) => { setChecked(L); setScreen('result'); }} />;
+    return (
+      <Board
+        fromPhoto={fromPhoto}
+        unsure={unsure}
+        onUnsureChange={setUnsure}
+        onBack={() => setScreen(fromPhoto ? 'photo' : 'home')}
+        onCheck={(L) => { setChecked(L); setScreen('result'); }}
+      />
+    );
   }
 
   return (
@@ -30,7 +44,7 @@ export default function App() {
 
       <section className="actions" aria-label="מה עושים">
         {ACTIONS.map((a) => (
-          <button key={a.id} className="action" type="button" disabled={!!a.phase} onClick={() => setScreen(a.id)}>
+          <button key={a.id} className="action" type="button" disabled={!!a.phase} onClick={() => { setFromPhoto(false); setUnsure([]); setScreen(a.id); }}>
             <span className="action-title">{a.title}</span>
             <span className="action-text">{a.text}</span>
             {a.phase && <span className="tag">{a.phase}</span>}
