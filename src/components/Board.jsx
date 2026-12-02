@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { TILES } from '../game/rules.js';
-import { TILE_IDS, TILE_INFO, tileAt, placeCard, clearCell, viewBounds, cleanLayout } from '../game/board.js';
+import { TILE_IDS, TILE_INFO, tileAt, placeCard, clearCell, cleanLayout } from '../game/board.js';
+import { isComplete } from '../game/score.js';
+import CityGrid from './CityGrid.jsx';
 
 const STORE = 'board-v1';
 function loadLayout() {
@@ -12,15 +14,11 @@ function saveLayout(L) {
 
 // Manual board: tap a square, pick a card. The grid grows so there is always a free square around
 // the city; the main road runs along the west (left) side, north is up.
-export default function Board({ onBack }) {
+export default function Board({ onBack, onCheck }) {
   const [layout, setLayout] = useState(loadLayout);
   const [cell, setCell] = useState(null); // square being edited
   useEffect(() => saveLayout(layout), [layout]);
 
-  const v = viewBounds(layout);
-  const rows = [], cols = [];
-  for (let r = v.minR; r <= v.maxR; r++) rows.push(r);
-  for (let c = v.minC; c <= v.maxC; c++) cols.push(c);
   const placed = Object.keys(layout).length;
 
   const choose = (id) => { setLayout((L) => placeCard(L, id, cell)); setCell(null); };
@@ -37,34 +35,13 @@ export default function Board({ onBack }) {
 
       <p className="hint">לוחצים על משבצת ובוחרים קלף. למעלה זה צפון.</p>
 
-      <div className="board-wrap">
-        <div className="board" style={{ '--cols': cols.length }}>
-          <div className="road" aria-hidden="true"><span>כביש ראשי</span></div>
-          <div className="grid" role="grid" aria-label="לוח העיר">
-            {rows.map((r) => (
-              <div className="grid-row" role="row" key={r}>
-                {cols.map((c) => {
-                  const id = tileAt(layout, [r, c]);
-                  return (
-                    <button
-                      key={c}
-                      type="button"
-                      role="gridcell"
-                      className={'cell' + (id ? ` filled k-${TILE_INFO[id].kind}` : '')}
-                      onClick={() => setCell([r, c])}
-                      aria-label={id ? TILES[id] : 'משבצת ריקה'}
-                    >
-                      {id ? TILE_INFO[id].short : ''}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <CityGrid layout={layout} onCell={setCell} />
 
       <footer className="board-foot">
+        <button type="button" className="primary" disabled={!isComplete(layout)} onClick={() => onCheck(layout)}>
+          בדיקת העיר
+        </button>
+        {!isComplete(layout) && <p className="foot-note">{14 - placed === 1 ? 'חסר עוד קלף אחד' : `חסרים עוד ${14 - placed} קלפים`}</p>}
         <button type="button" className="link-btn" onClick={reset} disabled={!placed}>ניקוי הלוח</button>
       </footer>
 

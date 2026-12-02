@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Board from './components/Board.jsx';
+import Result from './components/Result.jsx';
 
 // Home screen. The photo reader (phase 3) plugs into the first action.
 const ACTIONS = [
@@ -9,7 +10,11 @@ const ACTIONS = [
 
 export default function App() {
   const [screen, setScreen] = useState('home');
-  if (screen === 'manual') return <Board onBack={() => setScreen('home')} />;
+  const [checked, setChecked] = useState(null); // layout sent to the result screen
+  if (screen === 'result' && checked) return <Result layout={checked} onBack={() => setScreen('manual')} />;
+  if (screen === 'manual') {
+    return <Board onBack={() => setScreen('home')} onCheck={(L) => { setChecked(L); setScreen('result'); }} />;
+  }
 
   return (
     <main className="home">
