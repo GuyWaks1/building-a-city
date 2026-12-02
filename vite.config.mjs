@@ -14,8 +14,9 @@ const preset = combinePresetAndAppleSplashScreens(
   }),
 );
 
-// Served from GitHub Pages at https://guywaks1.github.io/building-a-city/
-const BASE = '/building-a-city/';
+// Where the app lives. GitHub Pages serves it at https://guywaks1.github.io/building-a-city/;
+// Cloudflare Pages serves it at the site root, so its build sets BASE_PATH=/ .
+const BASE = process.env.BASE_PATH || '/building-a-city/';
 
 export default defineConfig({
   base: BASE,

@@ -20,6 +20,24 @@ npm run solve     # list how many layouts pass every clue
 npm run readings  # check other ways players might read the clues
 ```
 
+## Cloudflare Pages (second free address)
+
+The same app can also be served by Cloudflare Pages (free plan), straight from this repo:
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git** →
+   choose `GuyWaks1/building-a-city`.
+2. Build settings:
+   - Production branch: `main`
+   - Framework preset: `None`
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+   - Environment variable: `BASE_PATH` = `/` (Cloudflare serves the app at the site root)
+3. **Save and Deploy.** The app is then at `https://<project-name>.pages.dev`, and every push to
+   `main` redeploys it, the same as GitHub Pages.
+
+`.node-version` pins Node 22 for the build; `public/_headers` makes sure phones always pick up a
+new version of the app (the page and service worker are never cached).
+
 ## Folders
 
 - `src/` – the React app (Hebrew, right-to-left, installable on the iPhone home screen).
