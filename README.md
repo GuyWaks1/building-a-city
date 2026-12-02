@@ -20,6 +20,26 @@ npm run solve     # list how many layouts pass every clue
 npm run readings  # check other ways players might read the clues
 ```
 
+## Cloudflare (second free address)
+
+The same app is also deployed by Cloudflare (Workers with static assets, free plan), straight from
+this repo. `wrangler.jsonc` tells Cloudflare to serve the built `dist/` folder.
+
+Cloudflare dashboard → **Workers & Pages** → **Create** → **Import a repository** →
+`GuyWaks1/building-a-city`, then:
+
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy`
+- Advanced settings → Path: `/`
+- Advanced settings → build variable `BASE_PATH` = `/` (the app lives at the site root there)
+
+The app is then at `https://building-a-city.<your-subdomain>.workers.dev`, and every push to
+`main` redeploys it, the same as GitHub Pages. (GitHub's app settings must allow Cloudflare to see
+this repo.)
+
+`.node-version` pins Node 22 for the build; `public/_headers` makes sure phones always pick up a
+new version of the app (the page and service worker are never cached).
+
 ## Folders
 
 - `src/` – the React app (Hebrew, right-to-left, installable on the iPhone home screen).
