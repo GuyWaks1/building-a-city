@@ -1,9 +1,14 @@
-// Tests candidate extra conditions against the known valid layouts.
-// Adding a condition can only remove layouts, so filtering solutions.json is exact.
-const { layouts } = require('./solutions.json');
-const { bounds, walkDistances } = require('./rules');
+// Tests candidate extra conditions against the layouts the current clues allow.
+// Adding a condition can only remove layouts, so filtering the search results is exact.
+// Usage: node tools/tighten.js [--loose-sarah]   (the loose reading of clue 3 leaves 2 layouts)
+import { bounds, DEFAULT_OPTS } from '../src/game/rules.js';
+import { ANSWER as MINE } from '../src/game/answer.js';
+import { solveAll } from './solve.js';
 
-const MINE = { mall: [0, 0], sarah: [0, 1], kindergarten: [0, 2], field: [0, 3], school: [0, 4], train: [1, 0], pistuk: [1, 2], cityHall: [1, 4], synagogue: [2, 0], park: [2, 2], beach: [2, 4], police: [3, 0], grocery: [3, 2], bus: [4, 2] };
+const opts = { ...DEFAULT_OPTS, sarahStrict: !process.argv.includes('--loose-sarah') };
+const { layouts } = solveAll(opts);
+console.log('layouts the clues allow:', layouts.length, JSON.stringify(opts));
+
 const south = (a, b) => a[1] === b[1] && a[0] === b[0] + 1; // a directly south of b
 const adj = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
 const line = (L, ids) => { // consecutive straight line in given order

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "solve": "node solver/solve.js",
+    "test": "vitest run",
+    "solve": "node tools/solve.js",
     "readings": "node tools/readings.js"
   },
   "dependencies": {
@@ -20,6 +21,8 @@
     "@vite-pwa/assets-generator": "^2.0.0",
     "@vitejs/plugin-react": "^6.3.0",
     "vite": "^8.4.0",
-    "vite-plugin-pwa": "^2.0.0"
-  }
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
 }
