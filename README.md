@@ -18,6 +18,7 @@ npm run build     # production build into dist/
 npm test          # rules tests + full search (about 30 s)
 npm run solve     # list how many layouts pass every clue
 npm run readings  # check other ways players might read the clues
+npm run photos    # read the real photos in photos/ and score them (see below)
 ```
 
 ## Cloudflare (second free address)
@@ -50,4 +51,8 @@ new version of the app (the page and service worker are never cached).
 - `tools/readings.js` – an independent second solver. It checks that every reasonable way a
   player might read the sentences still gives exactly that one answer (exit code 1 if not).
 - `tools/tighten.js` – tries candidate extra clues against the layouts the clues allow.
+- `tools/photos.js` – runs the photo reader on every picture in `photos/` (real photos, kept out of
+  git) and writes `photos/out/` with the cards outlined. With `photos/truth.json`
+  (`{ "photo.jpg": { "mall": [x, y], ... } }`, card centres with the photo's longer side at 800 px)
+  it also counts how many cards were read right.
 - `tests/` – Vitest tests, run on every pull request.

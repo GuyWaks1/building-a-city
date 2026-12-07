@@ -15,27 +15,54 @@ export function detectCards(img, { expected = 14 } = {}) {
   const { width: W, height: H, data } = img;
   const N = W * H;
 
-  // the table's colour as a smooth plane over the photo (handles light falling off to one side)
-  const plane = tablePlane(data, W, H);
-  const background = plane.at(W / 2, H / 2).map(Math.round);
-  const dist = new Uint16Array(N);
-  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
-    const p = i * 4, bg = plane.at(x, y);
-    const dr = data[p] - bg[0], dg = data[p + 1] - bg[1], db = data[p + 2] - bg[2];
-    dist[i] = Math.min(441, Math.round(Math.sqrt(dr * dr + dg * dg + db * db)));
+  // Two clues that don't depend on the light: texture (a picture is full of edges, a table's
+  // grain is faint) and colour strength. Both are averaged over a small window, then compared
+  // with the same measure along the photo's border, which is mostly table.
+  const lum = new Float32Array(N), sat = new Float32Array(N);
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    const R = data[p], G = data[p + 1], B = data[p + 2];
+    lum[i] = 0.3 * R + 0.59 * G + 0.11 * B;
+    sat[i] = Math.max(R, G, B) - Math.min(R, G, B);
   }
-  // anything clearly further from the table than the table's own grain/noise is card;
-  // Otsu's split is used when it is lower (very plain tables)
-  const threshold = Math.max(18, Math.min(otsu(dist), plane.noise * 1.6 + 10));
-  // second clue: sharp edges (a card's outline shows even where its picture is close to the
-  // table colour); the threshold comes from how much the table itself has edges (wood grain)
-  const grad = gradients(data, W, H);
-  const gThreshold = borderPercentile(grad, W, H, 0.97) * 1.4 + 12;
+  const k = Math.max(1, Math.round(Math.min(W, H) / 300)); // about 1-2 px on a phone-sized photo
+  const m1 = box(lum, W, H, k), m2 = box(lum.map((v) => v * v), W, H, k);
+  const sd = m1.map((v, i) => Math.sqrt(Math.max(0, m2[i] - v * v)));
+  const kr = Math.max(2, Math.round(Math.min(W, H) / 120));
+  const tex = box(sd, W, H, kr), col = box(sat, W, H, kr);
+  const tRef = borderStats(tex, W, H), cRef = borderStats(col, W, H);
+  const tThreshold = tRef.med * 2.2 + (tRef.p90 - tRef.med) * 1.5 + 4;
+  const cThreshold = cRef.med * 1.6 + (cRef.p90 - cRef.med) * 2 + 18;
+  const threshold = { texture: tThreshold, colour: cThreshold };
+  const background = [0, 1, 2].map((c) => Math.round(borderMedian(data, W, H, c)));
 
+  // two levels: clearly-card pixels, and weaker ones kept only where they join a clear one
+  const LOW = 0.5;
   let mask = new Uint8Array(N);
-  for (let i = 0; i < N; i++) mask[i] = dist[i] > threshold || grad[i] > gThreshold ? 1 : 0;
+  const weak = new Uint8Array(N), stack = [];
+  for (let i = 0; i < N; i++) {
+    if (tex[i] > tThreshold || col[i] > cThreshold) { mask[i] = 1; stack.push(i); }
+    else if (tex[i] > tThreshold * LOW || col[i] > cThreshold * LOW) weak[i] = 1;
+  }
+  while (stack.length) {
+    const i = stack.pop(), x = i % W;
+    for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+      if (j >= 0 && j < N && weak[j] && !mask[j]) { mask[j] = 1; stack.push(j); }
+    }
+  }
 
-  const r = Math.max(1, Math.round(Math.min(W, H) / 250));
+  // The averaging above smears each card a few pixels outwards, which can bridge a narrow gap
+  // between two cards. Pixels that look exactly like the table nearby (same colour, smooth) are
+  // table again, so those gaps open up.
+  const floor = localFloor(data, W, H, dilate(mask, W, H, kr));
+  const fd = new Float32Array(N);
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    fd[i] = Math.hypot(data[p] - floor[i * 3], data[p + 1] - floor[i * 3 + 1], data[p + 2] - floor[i * 3 + 2]);
+  }
+  const fRef = borderStats(fd, W, H), sRef = borderStats(sd, W, H);
+  const fThreshold = fRef.p90 * 1.5 + 6, sThreshold = sRef.p90 * 1.2 + 3;
+  for (let i = 0; i < N; i++) if (mask[i] && fd[i] < fThreshold && sd[i] < sThreshold) mask[i] = 0;
+
+  const r = Math.max(1, Math.round(Math.min(W, H) / 200));
   mask = erode(dilate(mask, W, H, 1), W, H, 1); // close 1px breaks in outlines
   const raw = mask.slice(); // what the photo shows, before filling (an enclosed patch of table stays empty here)
   fillHoles(mask, W, H); // a closed outline becomes a whole card
@@ -46,24 +73,203 @@ export function detectCards(img, { expected = 14 } = {}) {
   if (!blobs.length) return { cards: [], card: null, mask, background, threshold };
 
   const card = cardSize(blobs, expected);
-  const cards = [];
+  const cards = [], groups = [];
+  const cardArea = card.w * card.h;
   for (const b of blobs) {
-    const nc = Math.max(1, Math.round(b.w / card.w)), nr = Math.max(1, Math.round(b.h / card.h));
-    if (nc === 1 && nr === 1) {
-      if (b.area > card.w * card.h * 0.35) cards.push(rect(b.x, b.y, b.w, b.h));
+    // a small piece cut off by the photo's edge is a mark on the floor, not a card
+    const atEdge = b.x <= 1 || b.y <= 1 || b.x + b.w >= W - 1 || b.y + b.h >= H - 1;
+    if (atEdge && b.area < cardArea * 0.6) continue;
+    // one rectangle about one card big is one card, whichever way round it lies (the road card
+    // stands upright) and even if it's a little turned
+    if (b.rect > 0.85 && b.area > cardArea * 0.4 && b.area < cardArea * 1.7) {
+      cards.push(oriented(b));
       continue;
     }
-    const cw = b.w / nc, ch = b.h / nr;
-    for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
-      const x = b.x + i * cw, y = b.y + j * ch;
-      if (isCard(b, x, y, cw, ch)) cards.push(rect(x, y, cw, ch));
+    const nc = Math.max(1, Math.round(b.w / card.w)), nr = Math.max(1, Math.round(b.h / card.h));
+    if (nc === 1 && nr === 1) {
+      if (b.area > cardArea * 0.35) cards.push(rect(b.x, b.y, b.w, b.h));
+      continue;
     }
+    // touching cards: the plain grid split is the first guess; other ways to cut the group are
+    // kept as options, and the card reader picks the one whose pieces look most like real cards
+    const options = splitOptions(b, card, nc, nr);
+    const group = groups.length;
+    groups.push({ x: b.x, y: b.y, w: b.w, h: b.h, area: b.area, options });
+    for (const c of options[0]) cards.push({ ...c, group });
   }
   cards.sort((a, b) => a.cy - b.cy || a.cx - b.cx);
-  return { cards, card, mask, background, threshold };
+  return { cards, card, groups, mask, background, threshold };
+}
+
+// Ways to cut a group of touching cards into cards. Each option is a list of rectangles.
+//  - a grid of nr x nc equal cells (around the guess from the card size)
+//  - rows first, each row then cut into as many cards as its own length holds (rows that are
+//    shifted against each other, as hand-placed rows are)
+//  - the same with columns first
+function splitOptions(b, card, nc0, nr0) {
+  const cardArea = card.w * card.h, out = [], seen = new Set();
+  const add = (cells) => {
+    const key = cells.map((c) => `${c.x},${c.y},${c.w},${c.h}`).join(';');
+    if (cells.length && !seen.has(key)) { seen.add(key); out.push(cells); }
+  };
+  const okSize = (w, h) => w * h > cardArea * 0.45 && w * h < cardArea * 2 && w / h < 2.2 && h / w < 2.2;
+  const grid = (x0, y0, w, h, nc, nr) => {
+    const cells = [], cw = w / nc, ch = h / nr;
+    if (!okSize(cw, ch)) return null;
+    for (let j = 0; j < nr; j++) for (let i = 0; i < nc; i++) {
+      const x = x0 + i * cw, y = y0 + j * ch;
+      if (isCard(b, x, y, cw, ch)) cells.push(rect(x, y, cw, ch));
+    }
+    return cells;
+  };
+  const range = (v) => [v, v - 1, v + 1].filter((n) => n >= 1);
+  const first = grid(b.x, b.y, b.w, b.h, nc0, nr0);
+  add(first || []);
+  for (const nr of range(nr0)) for (const nc of range(nc0)) { const g = grid(b.x, b.y, b.w, b.h, nc, nr); if (g) add(g); }
+  for (const byRows of [true, false]) {
+    for (const n of range(byRows ? nr0 : nc0)) {
+      const cells = [];
+      let ok = true;
+      for (let k = 0; k < n && ok; k++) {
+        // this strip, and how far the cards in it reach along it
+        const sx = byRows ? b.x : b.x + (k * b.w) / n, sy = byRows ? b.y + (k * b.h) / n : b.y;
+        const sw = byRows ? b.w : b.w / n, sh = byRows ? b.h / n : b.h;
+        const [a, z] = extent(b, sx, sy, sw, sh, byRows);
+        const len = z - a, m = Math.max(1, Math.round(len / (byRows ? card.w : card.h)));
+        const g = byRows ? grid(a, sy, len, sh, m, 1) : grid(sx, a, sw, len, 1, m);
+        if (!g) ok = false; else cells.push(...g);
+      }
+      if (ok) add(cells);
+    }
+  }
+  if (!out.length) out.push([]);
+  return out;
+}
+
+// where the blob starts and ends inside a strip, along the strip (x for a row, y for a column)
+function extent(b, sx, sy, sw, sh, alongX) {
+  const n = Math.round(alongX ? sw : sh), across = Math.round(alongX ? sh : sw);
+  const x0 = Math.round(sx), y0 = Math.round(sy);
+  let a = -1, z = -1;
+  for (let t = 0; t < n; t++) {
+    let hit = 0, all = 0;
+    for (let u = 0; u < across; u += 2) {
+      const x = alongX ? x0 + t : x0 + u, y = alongX ? y0 + u : y0 + t;
+      all++;
+      if (b.labels[y * b.W + x] === b.label) hit++;
+    }
+    if (hit > all * 0.3) { if (a < 0) a = t; z = t + 1; }
+  }
+  if (a < 0) return [alongX ? sx : sy, alongX ? sx + sw : sy + sh];
+  return [(alongX ? x0 : y0) + a, (alongX ? x0 : y0) + z];
+}
+
+// mean over a (2k+1) square window (two running-sum passes)
+function box(a, W, H, k) {
+  const t = new Float32Array(W * H), o = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    let s = 0;
+    const row = y * W;
+    for (let x = 0; x < Math.min(k, W); x++) s += a[row + x];
+    for (let x = 0; x < W; x++) {
+      if (x + k < W) s += a[row + x + k];
+      if (x - k - 1 >= 0) s -= a[row + x - k - 1];
+      t[row + x] = s / (Math.min(W - 1, x + k) - Math.max(0, x - k) + 1);
+    }
+  }
+  for (let x = 0; x < W; x++) {
+    let s = 0;
+    for (let y = 0; y < Math.min(k, H); y++) s += t[y * W + x];
+    for (let y = 0; y < H; y++) {
+      if (y + k < H) s += t[(y + k) * W + x];
+      if (y - k - 1 >= 0) s -= t[(y - k - 1) * W + x];
+      o[y * W + x] = s / (Math.min(H - 1, y + k) - Math.max(0, y - k) + 1);
+    }
+  }
+  return o;
+}
+
+// The table's colour around every pixel: the mean colour of table pixels (not in `skip`) in
+// blocks of about 1/25 of the photo, blocks with too little table filled in from their
+// neighbours, then smoothly interpolated. Returns RGB triples per pixel.
+function localFloor(data, W, H, skip) {
+  const B = Math.max(8, Math.round(Math.min(W, H) / 25));
+  const bw = Math.ceil(W / B), bh = Math.ceil(H / B);
+  const sum = new Float64Array(bw * bh * 3), cnt = new Float64Array(bw * bh);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (skip[i]) continue;
+    const b = ((y / B) | 0) * bw + ((x / B) | 0), p = i * 4;
+    sum[b * 3] += data[p]; sum[b * 3 + 1] += data[p + 1]; sum[b * 3 + 2] += data[p + 2]; cnt[b]++;
+  }
+  const col = new Float64Array(bw * bh * 3), known = new Uint8Array(bw * bh);
+  for (let b = 0; b < bw * bh; b++) if (cnt[b] > B * B * 0.2) {
+    known[b] = 1;
+    for (let c = 0; c < 3; c++) col[b * 3 + c] = sum[b * 3 + c] / cnt[b];
+  }
+  // fill unknown blocks from known neighbours, ring by ring
+  for (let pass = 0; pass < bw + bh; pass++) {
+    const add = [];
+    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+      const b = by * bw + bx;
+      if (known[b]) continue;
+      let n = 0;
+      const acc = [0, 0, 0];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        const x = bx + dx, y = by + dy;
+        if (x < 0 || y < 0 || x >= bw || y >= bh || !known[y * bw + x]) continue;
+        for (let c = 0; c < 3; c++) acc[c] += col[(y * bw + x) * 3 + c];
+        n++;
+      }
+      if (n) add.push([b, acc.map((v) => v / n)]);
+    }
+    if (!add.length) break;
+    for (const [b, v] of add) { known[b] = 1; col.set(v, b * 3); }
+  }
+  const out = new Float32Array(W * H * 3);
+  for (let y = 0; y < H; y++) {
+    const fy = Math.min(bh - 1, Math.max(0, (y + 0.5) / B - 0.5)), y0 = Math.floor(fy), y1 = Math.min(bh - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < W; x++) {
+      const fx = Math.min(bw - 1, Math.max(0, (x + 0.5) / B - 0.5)), x0 = Math.floor(fx), x1 = Math.min(bw - 1, x0 + 1), tx = fx - x0;
+      for (let c = 0; c < 3; c++) {
+        const a = col[(y0 * bw + x0) * 3 + c] * (1 - tx) + col[(y0 * bw + x1) * 3 + c] * tx;
+        const b = col[(y1 * bw + x0) * 3 + c] * (1 - tx) + col[(y1 * bw + x1) * 3 + c] * tx;
+        out[(y * W + x) * 3 + c] = a * (1 - ty) + b * ty;
+      }
+    }
+  }
+  return out;
+}
+
+// median and 90th percentile of a measure along the photo's border (mostly table)
+function borderStats(values, W, H) {
+  const band = Math.max(2, Math.round(Math.min(W, H) * 0.04));
+  const v = [];
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+    if (x < band || y < band || x >= W - band || y >= H - band) v.push(values[y * W + x]);
+  }
+  v.sort((a, b) => a - b);
+  return { med: v[v.length >> 1] || 0, p90: v[Math.floor(v.length * 0.9)] || 0 };
+}
+
+function borderMedian(data, W, H, c) {
+  const v = [];
+  for (let x = 0; x < W; x += 2) v.push(data[x * 4 + c], data[((H - 1) * W + x) * 4 + c]);
+  for (let y = 0; y < H; y += 2) v.push(data[y * W * 4 + c], data[(y * W + W - 1) * 4 + c]);
+  v.sort((a, b) => a - b);
+  return v[v.length >> 1] || 0;
 }
 
 const rect = (x, y, w, h) => ({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), cx: x + w / 2, cy: y + h / 2 });
+
+// a single card's blob: its bounding box, plus its tilt and its own width and height when it's
+// turned by more than a couple of degrees (the picture is then read along the card, not the box)
+function oriented(b) {
+  const out = rect(b.x, b.y, b.w, b.h);
+  out.cx = b.mx; out.cy = b.my;
+  if (Math.abs(b.tilt) > (3 * Math.PI) / 180) Object.assign(out, { tilt: b.tilt, cw: b.ow, ch: b.oh });
+  return out;
+}
 
 // Fits colour = a + b*x + c*y per channel to the pixels along the photo's border (the table),
 // twice: the second fit drops border pixels far from the first (a card touching the edge).
@@ -192,19 +398,36 @@ function components(mask, W, H) {
   for (let s = 0; s < mask.length; s++) {
     if (!mask[s] || labels[s]) continue;
     const label = ++next;
-    let minX = W, minY = H, maxX = 0, maxY = 0, area = 0;
+    let minX = W, minY = H, maxX = 0, maxY = 0, area = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
     labels[s] = label; stack.push(s);
     while (stack.length) {
       const i = stack.pop(), x = i % W, y = (i - x) / W;
-      area++;
+      area++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
       if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
       for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
         if (j >= 0 && mask[j] && !labels[j]) { labels[j] = label; stack.push(j); }
       }
     }
-    blobs.push({ label, labels, W, area, x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 });
+    blobs.push({ label, labels, W, area, x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1, ...shape(area, sx, sy, sxx, syy, sxy) });
   }
   return blobs;
+}
+
+// A blob's centre, main direction and size along it (from its second moments, as for a solid
+// rectangle: side = sqrt(12 * variance)). tilt is the turn from upright, -45..45 degrees;
+// ow, oh are its width and height measured along the card; rect = how much of that rectangle
+// the blob fills (1 for a clean card, much less for a stain or a group of cards).
+function shape(n, sx, sy, sxx, syy, sxy) {
+  const mx = sx / n, my = sy / n;
+  const cxx = sxx / n - mx * mx, cyy = syy / n - my * my, cxy = sxy / n - mx * my;
+  const half = (cxx + cyy) / 2, d = Math.sqrt(((cxx - cyy) / 2) ** 2 + cxy ** 2);
+  const major = Math.sqrt(12 * (half + d)) || 1, minor = Math.sqrt(12 * Math.max(0, half - d)) || 1;
+  let theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy); // direction of the long side
+  let ow = major, oh = minor;
+  if (Math.abs(theta) > Math.PI / 4) { theta -= Math.sign(theta) * Math.PI / 2; ow = minor; oh = major; }
+  // a nearly square card has no clear long side: don't guess a turn
+  if (major / minor < 1.12) theta = 0;
+  return { mx: mx + 0.5, my: my + 0.5, tilt: theta, ow, oh, rect: n / (ow * oh) };
 }
 
 // cells of a blob's bounding box (split c x r) that the blob mostly covers
@@ -240,14 +463,15 @@ function coverage(labels, label, W, x, y, w, h) {
 // Card size: from blobs that look like a single rectangle, if any; otherwise the grid split of
 // the blobs that gives about `expected` cards with a sensible card shape.
 function cardSize(blobs, expected) {
-  const singles = blobs.filter((b) => b.area / (b.w * b.h) > 0.85);
+  const singles = blobs.filter((b) => b.rect > 0.85);
   if (singles.length) {
     const areas = singles.map((b) => b.area).sort((a, b) => a - b);
     const medA = areas[areas.length >> 1];
     const like = singles.filter((b) => b.area > medA * 0.6 && b.area < medA * 1.5);
     const med = (k) => like.map((b) => b[k]).sort((a, b) => a - b)[like.length >> 1];
+    // most cards lie the same way; measured along the card so a turned card isn't too big
     // only trust the singles if there are a few of them (one big rectangle may be many cards)
-    if (like.length >= 3) return { w: med('w'), h: med('h') };
+    if (like.length >= 3) return { w: med('ow'), h: med('oh') };
   }
   const big = blobs.reduce((a, b) => (b.area > a.area ? b : a));
   let best = null;

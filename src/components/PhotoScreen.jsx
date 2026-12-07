@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { detectCards } from '../vision/detect.js';
 import { recognizeCards } from '../vision/recognize.js';
 import { loadImageData, loadReferences, drawDetection } from '../vision/image.js';
-import { placeOnGrid } from '../vision/grid.js';
+import { placeOnGrid, ROAD } from '../vision/grid.js';
 
 // Take a photo of the arranged cards (or pick one from the gallery). The app finds the cards,
 // recognises each one and shows its name on the photo, then puts the city on the board to check.
@@ -26,7 +26,7 @@ export default function PhotoScreen({ onBack, onUse }) {
       .then(([{ image }, refs]) => new Promise((done) => setTimeout(() => {
         const t = performance.now();
         const result = detectCards(image);
-        result.recognized = recognizeCards(image, result.cards, refs);
+        result.recognized = recognizeCards(image, result.cards, refs, result.groups);
         result.placed = placeOnGrid(result.recognized, result.card);
         done({ image, result, ms: Math.round(performance.now() - t) });
       }, 30)))
@@ -50,8 +50,10 @@ export default function PhotoScreen({ onBack, onUse }) {
     img.src = url;
   };
 
-  const n = found?.result?.cards.length;
-  const unsure = found?.result?.recognized.filter((c) => !c.sure).length ?? 0;
+  // the city's cards that were recognised (the main-road card and things that aren't cards don't count)
+  const city = found?.result?.recognized.filter((c) => c.id && c.id !== ROAD) ?? [];
+  const n = city.length;
+  const unsure = city.filter((c) => !c.sure).length;
   const canUse = Object.keys(found?.result?.placed?.layout ?? {}).length > 0;
 
   return (
@@ -65,10 +67,11 @@ export default function PhotoScreen({ onBack, onUse }) {
         <section className="tips">
           <h2>איך מצלמים</h2>
           <ul>
-            <li>מצלמים מלמעלה, כשהטלפון מקביל לשולחן.</li>
+            <li>מצלמים מלמעלה, כשהטלפון מקביל לרצפה או לשולחן, והעיר ממלאת את רוב התמונה.</li>
             <li>הצפון של העיר – בחלק העליון של התמונה.</li>
-            <li>כל הקלפים בתוך התמונה, בלי אצבעות או צללים עליהם.</li>
-            <li>משטח חלק בצבע אחיד מתחת לקלפים עוזר לזיהוי.</li>
+            <li>משאירים רווח קטן (בערך אצבע) בין הקלפים. קלפים צמודים קשה להפריד.</li>
+            <li>בלי ברק לבן של אור על הקלפים: אם רואים השתקפות, משנים מעט את הזווית.</li>
+            <li>רק הקלפים בתמונה: דף ההוראות, נעליים וחפצים – מחוץ לתמונה. את קלף הכביש הראשי אפשר להשאיר.</li>
           </ul>
         </section>
       )}
@@ -88,7 +91,7 @@ export default function PhotoScreen({ onBack, onUse }) {
                 <strong className={n === 14 ? 'ok' : 'warn'}>
                   {n === 14 ? 'נמצאו כל 14 הקלפים' : n === 0 ? 'לא נמצאו קלפים' : `נמצאו ${n} קלפים מתוך 14`}
                 </strong>
-                {n !== 14 && <span> – כדאי לצלם שוב מלמעלה, על משטח חלק.</span>}
+                {n !== 14 && <span> – כדאי לצלם שוב: מלמעלה, עם רווח קטן בין הקלפים ובלי השתקפויות. אפשר גם להוסיף את החסרים בלוח.</span>}
                 {n > 0 && (unsure ? <span> · {unsure === 1 ? 'קלף אחד מסומן בכתום – כדאי לבדוק אותו' : `${unsure} קלפים מסומנים בכתום – כדאי לבדוק אותם`}</span> : <span> · כל הקלפים זוהו בביטחון</span>)}
                 <span className="tech"> <bdi>({found.ms} ms)</bdi></span>
               </>

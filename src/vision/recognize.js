@@ -7,19 +7,41 @@ const COLS = 4, ROWS = 3; // layout grid of mean colours
 const HUES = 12, GRAYS = 4;
 
 // Fingerprint of a rectangle of an image. `inset` trims the card's edge (border, shadow).
-export function fingerprint(img, rect = { x: 0, y: 0, w: img.width, h: img.height }, inset = 0.1, gain = [1, 1, 1]) {
+// A turned card (rect.tilt, with its own width and height cw, ch) is read along its sides.
+// turn = quarter turns: the card lies turned by that much (e.g. 2 = upside down), so it is read
+// turned back. aspect = the card's width / height as it would stand unturned.
+export function fingerprint(img, rect = { x: 0, y: 0, w: img.width, h: img.height }, inset = 0.1, gain = [1, 1, 1], turn = 0) {
   const { data, width: W } = img;
-  const x0 = rect.x + rect.w * inset, y0 = rect.y + rect.h * inset;
-  const w = rect.w * (1 - 2 * inset), h = rect.h * (1 - 2 * inset);
+  const tilt = rect.tilt || 0, cos = Math.cos(tilt), sin = Math.sin(tilt);
+  const bw = rect.tilt ? rect.cw : rect.w, bh = rect.tilt ? rect.ch : rect.h;
+  const ccx = rect.cx ?? rect.x + rect.w / 2, ccy = rect.cy ?? rect.y + rect.h / 2;
+  const w = bw * (1 - 2 * inset), h = bh * (1 - 2 * inset);
+  // (u, v) in 0..1 across the unturned card -> a point in the photo
+  const at = (u, v) => {
+    [u, v] = turn === 1 ? [1 - v, u] : turn === 2 ? [1 - u, 1 - v] : turn === 3 ? [v, 1 - u] : [u, v];
+    const dx = (u - 0.5) * w, dy = (v - 0.5) * h;
+    return [ccx + dx * cos - dy * sin, ccy + dx * sin + dy * cos];
+  };
   const cells = new Float64Array(COLS * ROWS * 3), counts = new Float64Array(COLS * ROWS);
   const hist = new Float64Array(HUES + GRAYS);
   const n = 64; // sample an n x n grid of points: same detail whatever the photo's resolution
-  let lum = 0, samples = 0;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = Math.min(img.width - 1, Math.max(0, Math.round(x0 + ((i + 0.5) / n) * w)));
-    const y = Math.min(img.height - 1, Math.max(0, Math.round(y0 + ((j + 0.5) / n) * h)));
+  const px = new Float32Array(n * n * 3), lums = new Float32Array(n * n);
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
+    const [fx, fy] = at((i + 0.5) / n, (j + 0.5) / n);
+    const x = Math.min(img.width - 1, Math.max(0, Math.round(fx)));
+    const y = Math.min(img.height - 1, Math.max(0, Math.round(fy)));
     const p = (y * W + x) * 4;
-    const r = Math.min(255, data[p] * gain[0]), g = Math.min(255, data[p + 1] * gain[1]), b = Math.min(255, data[p + 2] * gain[2]);
+    px[k * 3] = Math.min(255, data[p] * gain[0]); px[k * 3 + 1] = Math.min(255, data[p + 1] * gain[1]); px[k * 3 + 2] = Math.min(255, data[p + 2] * gain[2]);
+    lums[k] = 0.3 * px[k * 3] + 0.59 * px[k * 3 + 1] + 0.11 * px[k * 3 + 2];
+  }
+  // stretch the contrast (same for all three colours, so hues stay): a printed card is paler than
+  // the picture it was printed from, and a photo adds haze
+  const sorted = Float32Array.from(lums).sort();
+  const lo = sorted[Math.floor(n * n * 0.02)], hi = sorted[Math.floor(n * n * 0.98)];
+  const k1 = 230 / Math.max(40, hi - lo), k0 = 15 - lo * k1;
+  let lum = 0, samples = 0;
+  for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
+    const r = clamp(px[k * 3] * k1 + k0), g = clamp(px[k * 3 + 1] * k1 + k0), b = clamp(px[k * 3 + 2] * k1 + k0);
     const c = Math.min(ROWS - 1, (j * ROWS / n) | 0) * COLS + Math.min(COLS - 1, (i * COLS / n) | 0);
     cells[c * 3] += r; cells[c * 3 + 1] += g; cells[c * 3 + 2] += b; counts[c]++;
     lum += 0.3 * r + 0.59 * g + 0.11 * b; samples++;
@@ -39,7 +61,18 @@ export function fingerprint(img, rect = { x: 0, y: 0, w: img.width, h: img.heigh
   for (let c = 0; c < COLS * ROWS; c++) for (let k = 0; k < 3; k++) layout[c * 3 + k] = (cells[c * 3 + k] / counts[c]) * scale;
   const total = hist.reduce((a, b) => a + b, 0) || 1;
   for (let k = 0; k < hist.length; k++) hist[k] /= total;
-  return { layout, hist };
+  return { layout, hist, aspect: turn % 2 ? bh / bw : bw / bh };
+}
+
+const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+// A card picture's fingerprints: the whole picture, and a few smaller crops of it (a printed card
+// shows a slightly different part of the picture than the file it came from).
+export function reference(img) {
+  const { width: w, height: h } = img;
+  const crop = (fx, fy, s) => ({ x: w * fx, y: h * fy, w: w * s, h: h * s });
+  return [crop(0, 0, 1), crop(0.1, 0.1, 0.8), crop(0, 0.1, 0.8), crop(0.2, 0.1, 0.8), crop(0.1, 0, 0.8), crop(0.1, 0.2, 0.8)]
+    .map((r) => fingerprint(img, r, 0));
 }
 
 function hsv(r, g, b) {
@@ -65,15 +98,56 @@ export function difference(a, b) {
   return 0.55 * lay + 0.45 * his;
 }
 
-// refs: { id: fingerprint }. cards: rectangles from detectCards.
-// Returns one entry per card: { ...rect, id, confidence (0..1), sure, best: [{ id, d }] }.
-// id is null when there are more cards than pictures and this card got none.
-export function recognizeCards(img, cards, refs) {
+// A card may lie any way round. Each card is read in all four quarter turns and compared with
+// each picture in the turn that fits best, with a small cost when the shape doesn't fit
+// (a picture that's wider than tall seen standing upright).
+function turnedDifference(fps, refs) {
+  let best = Infinity;
+  for (const ref of Array.isArray(refs) ? refs : [refs]) for (const f of fps) {
+    const shape = ref.aspect ? Math.abs(Math.log(f.aspect / ref.aspect)) : 0;
+    best = Math.min(best, difference(f, ref) + 0.12 * Math.max(0, shape - 0.15));
+  }
+  return best;
+}
+
+// A card that matches no picture better than this is something else (a stain, a sheet of paper).
+export const NO_MATCH = 0.33;
+
+// refs: { id: fingerprint or reference(picture) }. cards: rectangles from detectCards.
+// Returns one entry per card: { ...rect, id, turn, confidence (0..1), sure, best: [{ id, d }] }.
+// id is null when the card got no picture: there are more cards than pictures, or it matches
+// none of them well.
+//
+// groups (from detectCards): groups of touching cards, each with several ways to cut it. The cut
+// whose pieces look most like real card pictures is used.
+export function recognizeCards(img, cards, refs, groups = []) {
   const ids = Object.keys(refs);
   const gain = whiteBalance(img, cards);
-  const fps = cards.map((c) => fingerprint(img, c, 0.1, gain));
-  const cost = fps.map((f) => ids.map((id) => difference(f, refs[id])));
-  const pick = assign(cost);
+  const row = (c) => {
+    const fps = [0, 1, 2, 3].map((t) => fingerprint(img, c, 0.1, gain, t));
+    return ids.map((id) => turnedDifference(fps, refs[id]));
+  };
+  if (groups.length) {
+    const chosen = groups.map((g) => {
+      let best = null;
+      for (const cells of g.options) {
+        if (!cells.length) continue;
+        const rows = cells.map(row);
+        const fit = rows.reduce((s, r) => s + Math.min(...r), 0) / cells.length;
+        // a cut that leaves part of the group out (or covers it with too few cards) is worse
+        const covered = Math.min(1, cells.reduce((s, c) => s + c.w * c.h, 0) / g.area);
+        const score = fit + 0.25 * (1 - covered);
+        if (!best || score < best.score) best = { score, cells, rows };
+      }
+      return best;
+    });
+    const keep = cards.filter((c) => c.group === undefined);
+    cards = [...keep];
+    for (const [k, b] of chosen.entries()) if (b) cards.push(...b.cells.map((c) => ({ ...c, group: k })));
+  }
+  const cost = cards.map(row);
+  // one "no picture" option per card, so a poor match can be left out instead of forced
+  const pick = assign(cost.map((row) => [...row, ...cards.map(() => NO_MATCH)])).map((j) => (j < ids.length ? j : -1));
   return cards.map((c, i) => {
     const best = ids.map((id, j) => ({ id, d: cost[i][j] })).sort((a, b) => a.d - b.d);
     const j = pick[i];

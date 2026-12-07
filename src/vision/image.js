@@ -1,8 +1,8 @@
 // Browser helpers: photo -> smaller ImageData for the detector, the card pictures' fingerprints,
 // and drawing what was found.
-import { CARD_IMAGES } from '../game/cards.js';
+import { CARD_IMAGES, ROAD_IMAGE } from '../game/cards.js';
 import { TILE_INFO } from '../game/board.js';
-import { fingerprint } from './recognize.js';
+import { reference } from './recognize.js';
 
 
 // Loads an image URL and scales it so the longer side is at most maxSide (detection doesn't need
@@ -24,17 +24,19 @@ export function loadImageData(url, maxSide = 800) {
   });
 }
 
-// Fingerprints of the 14 card pictures, made once and kept for the session.
+// Fingerprints of the 14 card pictures and the main-road card, made once and kept for the session.
+// (Players often put the road card down too; knowing it stops it being taken for another card.)
 let refsPromise = null;
 export function loadReferences() {
   refsPromise ??= Promise.all(
-    Object.entries(CARD_IMAGES).map(([id, url]) => loadImageData(url, 400).then(({ image }) => [id, fingerprint(image)])),
+    Object.entries({ ...CARD_IMAGES, road: ROAD_IMAGE }).map(([id, url]) => loadImageData(url, 400).then(({ image }) => [id, reference(image)])),
   ).then(Object.fromEntries).catch((e) => { refsPromise = null; throw e; });
   return refsPromise;
 }
 
 // Draws the photo (or the foreground mask) with an outline around each card found: the card's
-// name once recognised (green = sure, orange = please check), otherwise its number.
+// name once recognised (green = sure, orange = please check), otherwise its number. The road
+// card is labelled "כביש" (it is recognised but not placed on the board).
 export function drawDetection(canvas, image, result, { showMask = false } = {}) {
   const { width: W, height: H } = image;
   canvas.width = W; canvas.height = H;
@@ -53,12 +55,13 @@ export function drawDetection(canvas, image, result, { showMask = false } = {}) 
   ctx.lineWidth = lw;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const list = result.recognized || result.cards;
+  // once recognised, things that matched no card (a stain, a sheet of paper) aren't drawn
+  const list = result.recognized ? result.recognized.filter((c) => c.id) : result.cards;
   list.forEach((c, i) => {
     const colour = !c.id ? '#ff2d55' : c.sure ? '#1f9d55' : '#f08a00';
     ctx.strokeStyle = colour;
     ctx.strokeRect(c.x + lw / 2, c.y + lw / 2, c.w - lw, c.h - lw);
-    const label = c.id ? TILE_INFO[c.id].short : String(i + 1);
+    const label = c.id ? (TILE_INFO[c.id]?.short ?? 'כביש') : String(i + 1);
     const size = Math.max(11, Math.min(c.h / 4.5, c.w / (label.length * 0.62)));
     ctx.font = `600 ${Math.round(size)}px system-ui, sans-serif`;
     ctx.direction = 'rtl';

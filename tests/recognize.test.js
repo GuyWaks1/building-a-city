@@ -1,20 +1,20 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { detectCards } from '../src/vision/detect.js';
-import { fingerprint, recognizeCards, assign, difference } from '../src/vision/recognize.js';
+import { reference, recognizeCards, assign, difference } from '../src/vision/recognize.js';
 import { ANSWER } from '../src/game/answer.js';
 import { TILE_IDS } from '../src/game/board.js';
 import { cityPhoto, loadCard } from './fixtures/photo.js';
 
 let refs, cards;
 beforeAll(() => {
-  cards = Object.fromEntries(TILE_IDS.map((id) => [id, loadCard(id)]));
-  refs = Object.fromEntries(TILE_IDS.map((id) => [id, fingerprint(cards[id])]));
+  cards = Object.fromEntries([...TILE_IDS, 'road'].map((id) => [id, loadCard(id)]));
+  refs = Object.fromEntries(Object.keys(cards).map((id) => [id, reference(cards[id])]));
 });
 
 // detect + recognise; returns { id at each true card position } and the recognition results
 function read(photo) {
-  const { cards: found } = detectCards(photo.image);
-  const rec = recognizeCards(photo.image, found, refs);
+  const { cards: found, groups } = detectCards(photo.image);
+  const rec = recognizeCards(photo.image, found, refs, groups);
   const got = {};
   for (const t of photo.truth) {
     const near = rec.find((r) => Math.abs(r.cx - t.cx) < 20 && Math.abs(r.cy - t.cy) < 20);
@@ -35,7 +35,7 @@ describe('one-to-one matching', () => {
 describe('recognising cards', () => {
   it('each card picture is closest to itself', () => {
     for (const id of TILE_IDS) {
-      const d = TILE_IDS.map((o) => [o, difference(refs[id], refs[o])]).sort((a, b) => a[1] - b[1]);
+      const d = TILE_IDS.map((o) => [o, difference(refs[id][0], refs[o][0])]).sort((a, b) => a[1] - b[1]);
       expect(d[0][0]).toBe(id);
     }
   });
@@ -64,6 +64,21 @@ describe('recognising cards', () => {
 
   it('copes with touching, hand-placed cards on a light table', () => {
     expectAllRight(read(cityPhoto(ANSWER, { cards, gap: 1, jitter: 3, table: [225, 222, 214], seed: 6 })));
+  });
+
+  it('reads cards that lie upside down', () => {
+    expectAllRight(read(cityPhoto(ANSWER, { cards, turn: { mall: 2, beach: 2, police: 2, school: 2 }, seed: 12 })));
+  });
+
+  it('knows the main-road card, and gives no name to a mark on the table', () => {
+    // the road card standing upright east of the city, and a dark blotch in an empty square
+    const photo = cityPhoto({ ...ANSWER, road: [1, 5] }, {
+      cards, sizes: { road: [105, 150] }, marks: [{ x: 125, y: 585, r: 40, colour: [95, 75, 60] }], seed: 13,
+    });
+    expectAllRight(read(photo));
+    const { rec } = read(photo);
+    expect(rec.filter((r) => r.id).length).toBe(15);
+    expect(rec.filter((r) => Math.abs(r.cx - 125) < 40 && Math.abs(r.cy - 585) < 40 && r.id)).toEqual([]);
   });
 
   it('copes with small cards (photo taken from further away)', () => {
