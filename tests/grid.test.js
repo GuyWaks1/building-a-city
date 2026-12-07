@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { placeOnGrid } from '../src/vision/grid.js';
 import { detectCards } from '../src/vision/detect.js';
-import { fingerprint, recognizeCards } from '../src/vision/recognize.js';
+import { reference, recognizeCards } from '../src/vision/recognize.js';
 import { ANSWER } from '../src/game/answer.js';
 import { TILE_IDS } from '../src/game/board.js';
 import { seeded, cityPhoto, loadCard } from './fixtures/photo.js';
@@ -58,6 +58,14 @@ describe('placing cards on the board', () => {
     expect(placeOnGrid(cs).unsure).toEqual(['beach']);
   });
 
+  it('the main-road card is not a square of the city', () => {
+    const cs = centres(ANSWER);
+    cs.push({ id: 'road', sure: true, w: 75, h: 100, cx: -60, cy: 200 });
+    const { layout } = placeOnGrid(cs);
+    expect(layout.road).toBeUndefined();
+    expect(layout).toEqual(ANSWER);
+  });
+
   it('cards with no picture matched are left off the board', () => {
     const cs = centres(ANSWER);
     cs.push({ id: null, sure: false, w: 100, h: 75, cx: 900, cy: 900 });
@@ -68,12 +76,12 @@ describe('placing cards on the board', () => {
 describe('photo to board, end to end', () => {
   let cards, refs;
   beforeAll(() => {
-    cards = Object.fromEntries(TILE_IDS.map((id) => [id, loadCard(id)]));
-    refs = Object.fromEntries(TILE_IDS.map((id) => [id, fingerprint(cards[id])]));
+    cards = Object.fromEntries([...TILE_IDS, 'road'].map((id) => [id, loadCard(id)]));
+    refs = Object.fromEntries(Object.keys(cards).map((id) => [id, reference(cards[id])]));
   });
   const read = (photo) => {
     const det = detectCards(photo.image);
-    return placeOnGrid(recognizeCards(photo.image, det.cards, refs), det.card);
+    return placeOnGrid(recognizeCards(photo.image, det.cards, refs, det.groups), det.card);
   };
 
   it('a photo of the answer becomes the answer on the board', () => {

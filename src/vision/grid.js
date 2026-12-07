@@ -7,8 +7,11 @@
 // -> { layout: { id: [row, col] }, unsure: [ids], moved: [ids] }  (moved = put next door because
 //    two cards landed on the same square)
 
+export const ROAD = 'road';
+
 export function placeOnGrid(cards, cardSize) {
-  const items = cards.filter((c) => c.id);
+  // the main road isn't a square of the city (it runs along the west side), so its card is left out
+  const items = cards.filter((c) => c.id && c.id !== ROAD);
   if (!items.length) return { layout: {}, unsure: [], moved: [] };
   const size = cardSize || { w: median(items.map((c) => c.w)), h: median(items.map((c) => c.h)) };
 
