@@ -53,7 +53,7 @@ export function loadCard(id) {
 // cover-cropped inside (like a printed card). light: brightness factor; tint: [r,g,b] multipliers.
 export function cityPhoto(layout, {
   w: W0 = 150, h: H0 = 110, gap = 10, border = 6, x0 = 50, y0 = 50, table = [190, 150, 105],
-  light = 1, tint = [1, 1, 1], noise = 6, seed = 2, jitter = 0, cards = {}, turn = {}, marks = [], sizes = {},
+  light = 1, tint = [1, 1, 1], noise = 6, seed = 2, jitter = 0, cards = {}, turn = {}, marks = [], sizes = {}, fade = {},
 } = {}) {
   const ps = Object.values(layout);
   const cols = Math.max(...ps.map((p) => p[1])) + 1, rows = Math.max(...ps.map((p) => p[0])) + 1;
@@ -73,11 +73,13 @@ export function cityPhoto(layout, {
   const truth = [];
   for (const [id, [r, c]] of Object.entries(layout)) {
     const pic = cards[id] || (cards[id] = loadCard(id));
-    const cx = Math.round(x0 + c * (W0 + gap) + (rnd() - 0.5) * 2 * jitter);
-    const cy = Math.round(y0 + r * (H0 + gap) + (rnd() - 0.5) * 2 * jitter);
+    // a printed card keeps its picture's shape: the largest card of that shape that fits the
+    // W0 x H0 square, in the middle of it. sizes[id] = [w, h] for a card of another size.
+    const fit = Math.min((W0 - 2 * border) / pic.width, (H0 - 2 * border) / pic.height);
+    const [w, h] = sizes[id] || [Math.round(pic.width * fit) + 2 * border, Math.round(pic.height * fit) + 2 * border];
+    const cx = Math.round(x0 + c * (W0 + gap) + (W0 - w) / 2 + (rnd() - 0.5) * 2 * jitter);
+    const cy = Math.round(y0 + r * (H0 + gap) + (H0 - h) / 2 + (rnd() - 0.5) * 2 * jitter);
     // a card turned by quarter turns (turn[id]): odd turns stand it the other way round
-    // sizes[id] = [w, h] for a card of another size (the road card stands upright)
-    const [w, h] = sizes[id] || [W0, H0];
     const t = turn[id] || 0, cw = t % 2 ? h : w, ch = t % 2 ? w : h;
     const bw = w - 2 * border, bh = h - 2 * border;
     // cover-crop the picture into bw x bh
@@ -90,7 +92,9 @@ export function cityPhoto(layout, {
       if (ux < border || uy < border || ux >= w - border || uy >= h - border) { put(X, Y, 250, 250, 246); continue; }
       const sx = Math.min(pic.width - 1, Math.floor(ox + (ux - border) / s)), sy = Math.min(pic.height - 1, Math.floor(oy + (uy - border) / s));
       const q = (sy * pic.width + sx) * 4;
-      put(X, Y, pic.data[q], pic.data[q + 1], pic.data[q + 2]);
+      // fade[id]: a pale print (low on ink), 1 = full colour
+      const f = fade[id] ?? 1;
+      put(X, Y, 255 - (255 - pic.data[q]) * f, 255 - (255 - pic.data[q + 1]) * f, 255 - (255 - pic.data[q + 2]) * f);
     }
     truth.push({ id, cx: cx + cw / 2, cy: cy + ch / 2 });
   }

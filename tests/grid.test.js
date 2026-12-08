@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { placeOnGrid } from '../src/vision/grid.js';
-import { detectCards } from '../src/vision/detect.js';
-import { reference, recognizeCards } from '../src/vision/recognize.js';
+import { cardTemplates } from '../src/vision/find.js';
+import { readPhoto } from '../src/vision/read.js';
 import { ANSWER } from '../src/game/answer.js';
 import { TILE_IDS } from '../src/game/board.js';
 import { seeded, cityPhoto, loadCard } from './fixtures/photo.js';
@@ -74,15 +74,12 @@ describe('placing cards on the board', () => {
 });
 
 describe('photo to board, end to end', () => {
-  let cards, refs;
+  let cards, templates;
   beforeAll(() => {
     cards = Object.fromEntries([...TILE_IDS, 'road'].map((id) => [id, loadCard(id)]));
-    refs = Object.fromEntries(Object.keys(cards).map((id) => [id, reference(cards[id])]));
+    templates = cardTemplates(cards);
   });
-  const read = (photo) => {
-    const det = detectCards(photo.image);
-    return placeOnGrid(recognizeCards(photo.image, det.cards, refs, det.groups), det.card);
-  };
+  const read = (photo) => readPhoto(photo.image, templates).placed;
 
   it('a photo of the answer becomes the answer on the board', () => {
     const res = read(cityPhoto(ANSWER, { cards, jitter: 3, seed: 12 }));

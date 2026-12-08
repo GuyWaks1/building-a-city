@@ -4,9 +4,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import jpeg from 'jpeg-js';
-import { detectCards } from '../src/vision/detect.js';
-import { recognizeCards, reference } from '../src/vision/recognize.js';
-import { placeOnGrid } from '../src/vision/grid.js';
+import { cardTemplates } from '../src/vision/find.js';
+import { readPhoto } from '../src/vision/read.js';
 import { TILE_IDS } from '../src/game/board.js';
 
 import { fileURLToPath } from 'node:url';
@@ -15,30 +14,37 @@ const dir = path.join(root, 'photos'), out = path.join(dir, 'out');
 fs.mkdirSync(out, { recursive: true });
 
 const decode = (file) => { const r = jpeg.decode(fs.readFileSync(file), { useTArray: true }); return { data: r.data, width: r.width, height: r.height }; };
-// same as the app: longer side at most 800 (nearest-neighbour is close enough here)
+// same as the app: longer side at most 800, each pixel the average of the pixels it covers
 function shrink(img, maxSide = 800) {
   const s = Math.min(1, maxSide / Math.max(img.width, img.height));
   if (s === 1) return img;
   const w = Math.round(img.width * s), h = Math.round(img.height * s), data = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const p = (Math.min(img.height - 1, Math.floor(y / s)) * img.width + Math.min(img.width - 1, Math.floor(x / s))) * 4;
-    data.set(img.data.subarray(p, p + 4), (y * w + x) * 4);
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let yy = Math.floor(y / s); yy < Math.max(Math.floor(y / s) + 1, Math.floor((y + 1) / s)); yy++) {
+      for (let xx = Math.floor(x / s); xx < Math.max(Math.floor(x / s) + 1, Math.floor((x + 1) / s)); xx++) {
+        const p = (Math.min(img.height - 1, yy) * img.width + Math.min(img.width - 1, xx)) * 4;
+        sum[0] += img.data[p]; sum[1] += img.data[p + 1]; sum[2] += img.data[p + 2]; n++;
+      }
+    }
+    data.set([sum[0] / n, sum[1] / n, sum[2] / n, 255], (y * w + x) * 4);
   }
   return { data, width: w, height: h };
 }
 
-const refs = Object.fromEntries([...TILE_IDS, 'road'].map((id) => [id, reference(decode(path.join(root, 'public/cards', id + '.jpg')))]));
+const templates = cardTemplates(Object.fromEntries([...TILE_IDS, 'road'].map((id) => [id, decode(path.join(root, 'public/cards', id + '.jpg'))])));
 const filter = process.argv[2] || '';
 // photos/truth.json (optional): { "photo.jpg": { id: [cx, cy] } } -> how many cards were read right
 const truth = fs.existsSync(path.join(dir, 'truth.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'truth.json'), 'utf8')) : {};
 let right = 0, all = 0;
 for (const name of fs.readdirSync(dir).filter((f) => /\.jpe?g$/i.test(f) && f.includes(filter))) {
   const img = shrink(decode(path.join(dir, name)));
-  const det = detectCards(img);
-  const rec = recognizeCards(img, det.cards, refs, det.groups);
-  const placed = placeOnGrid(rec, det.card);
-  console.log(`\n== ${name} ${img.width}x${img.height}: ${det.cards.length} cards, card ${Math.round(det.card?.w)}x${Math.round(det.card?.h)}, threshold ${JSON.stringify(det.threshold, (k, v) => typeof v === "number" ? Math.round(v) : v)}`);
-  for (const c of rec) console.log(`  (${c.x},${c.y} ${c.w}x${c.h}) ${c.id ?? '-'} ${c.sure ? 'sure' : 'UNSURE'} ${c.confidence.toFixed(2)}  best: ${c.best.map((b) => b.id + ' ' + b.d.toFixed(3)).join(', ')}`);
+  const t0 = Date.now();
+  const det = readPhoto(img, templates);
+  const rec = det.recognized, placed = det.placed;
+  console.log(`\n== ${name} ${img.width}x${img.height}: ${rec.length} cards, ${Date.now() - t0} ms`);
+  for (const c of rec) console.log(`  (${c.x},${c.y} ${c.w}x${c.h}) ${c.id} ${c.sure ? 'sure' : 'UNSURE'} ${c.confidence.toFixed(2)} on ${c.on?.toFixed(2)}  best: ${c.best.map((b) => b.id + ' ' + b.score.toFixed(2)).join(', ')}`);
   if (truth[name]) {
     const t = truth[name], miss = [];
     let ok = 0;

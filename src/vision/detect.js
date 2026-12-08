@@ -1,5 +1,7 @@
-// Finds the cards in a photo taken from above. Plain JavaScript on RGBA pixels (ImageData-like
-// { data, width, height }), so it runs on any phone and can be tested in Node.
+// Finds what looks like card rather than floor in a photo taken from above, and the usual card
+// size. The cards themselves are found by find.js (searching for each picture); this gives it the
+// size to search at and the mask that tells floor from card. Plain JavaScript on RGBA pixels
+// (ImageData-like { data, width, height }), so it runs on any phone and can be tested in Node.
 //
 // 1. The table's colour: a smooth colour plane fitted to the photo's border (copes with shading).
 // 2. Foreground = pixels far from the table colour, or on a sharp edge (a card's outline), with
