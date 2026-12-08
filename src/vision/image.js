@@ -1,8 +1,8 @@
-// Browser helpers: photo -> smaller ImageData for the detector, the card pictures' fingerprints,
+// Browser helpers: photo -> smaller ImageData for the reader, the card pictures as search templates,
 // and drawing what was found.
 import { CARD_IMAGES, ROAD_IMAGE } from '../game/cards.js';
 import { TILE_INFO } from '../game/board.js';
-import { reference } from './recognize.js';
+import { cardTemplates } from './find.js';
 
 
 // Loads an image URL and scales it so the longer side is at most maxSide (detection doesn't need
@@ -16,6 +16,7 @@ export function loadImageData(url, maxSide = 800) {
       const canvas = document.createElement('canvas');
       canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.imageSmoothingQuality = 'high'; // average the pixels, so fine detail doesn't turn into noise
       ctx.drawImage(img, 0, 0, w, h);
       resolve({ image: ctx.getImageData(0, 0, w, h), canvas });
     };
@@ -24,18 +25,18 @@ export function loadImageData(url, maxSide = 800) {
   });
 }
 
-// Fingerprints of the 14 card pictures and the main-road card, made once and kept for the session.
-// (Players often put the road card down too; knowing it stops it being taken for another card.)
-let refsPromise = null;
-export function loadReferences() {
-  refsPromise ??= Promise.all(
-    Object.entries({ ...CARD_IMAGES, road: ROAD_IMAGE }).map(([id, url]) => loadImageData(url, 400).then(({ image }) => [id, reference(image)])),
-  ).then(Object.fromEntries).catch((e) => { refsPromise = null; throw e; });
-  return refsPromise;
+// Search templates of the 14 card pictures and the main-road card, made once and kept for the
+// session. (Players often put the road card down too; knowing it stops it being taken for another card.)
+let templatesPromise = null;
+export function loadTemplates() {
+  templatesPromise ??= Promise.all(
+    Object.entries({ ...CARD_IMAGES, road: ROAD_IMAGE }).map(([id, url]) => loadImageData(url, 400).then(({ image }) => [id, image])),
+  ).then((list) => cardTemplates(Object.fromEntries(list))).catch((e) => { templatesPromise = null; throw e; });
+  return templatesPromise;
 }
 
-// Draws the photo (or the foreground mask) with an outline around each card found: the card's
-// name once recognised (green = sure, orange = please check), otherwise its number. The road
+// Draws the photo (or the mask: what looks like card rather than floor) with an outline around
+// each card found and its name (green = sure, orange = please check). The road
 // card is labelled "כביש" (it is recognised but not placed on the board).
 export function drawDetection(canvas, image, result, { showMask = false } = {}) {
   const { width: W, height: H } = image;
@@ -55,9 +56,7 @@ export function drawDetection(canvas, image, result, { showMask = false } = {}) 
   ctx.lineWidth = lw;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  // once recognised, things that matched no card (a stain, a sheet of paper) aren't drawn
-  const list = result.recognized ? result.recognized.filter((c) => c.id) : result.cards;
-  list.forEach((c, i) => {
+  result.recognized.forEach((c, i) => {
     const colour = !c.id ? '#ff2d55' : c.sure ? '#1f9d55' : '#f08a00';
     ctx.strokeStyle = colour;
     ctx.strokeRect(c.x + lw / 2, c.y + lw / 2, c.w - lw, c.h - lw);
