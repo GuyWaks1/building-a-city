@@ -104,8 +104,11 @@ export function detectCards(img, { expected = 14 } = {}) {
     // kept as options, and the card reader picks the one whose pieces look most like real cards
     const options = splitOptions(b, card, nc, nr);
     const group = groups.length;
-    groups.push({ x: b.x, y: b.y, w: b.w, h: b.h, area: b.area, options });
-    for (const c of options[0]) cards.push({ ...c, group });
+    // A big patch with no colour anywhere in it is paper (the rules sheet), not cards. Every
+    // printed picture has some colour, even under glare; the sheet has only black text on white.
+    const paper = b.w * b.h > cardArea * 2.5 && colourShare(sat, W, b) < 0.01;
+    groups.push({ x: b.x, y: b.y, w: b.w, h: b.h, area: b.area, options, paper });
+    for (const c of options[0]) cards.push({ ...c, group, ...(paper && { paper }) });
   }
   cards.sort((a, b) => a.cy - b.cy || a.cx - b.cx);
   return { cards, card, groups, mask, bright, background, threshold };
@@ -154,6 +157,24 @@ function splitOptions(b, card, nc0, nr0) {
   }
   if (!out.length) out.push([]);
   return out;
+}
+
+// whether a card's centre lies on paper (the rules sheet) found by detectCards
+export function onPaper(det, c) {
+  return (det.groups ?? []).some((g) => g.paper && c.cx > g.x && c.cx < g.x + g.w && c.cy > g.y && c.cy < g.y + g.h);
+}
+
+// the share of clearly coloured pixels in a blob, away from its edge (the edge is smeared with
+// floor); every second pixel each way is enough
+function colourShare(sat, W, b) {
+  const mx = Math.round(b.w * 0.08), my = Math.round(b.h * 0.08);
+  let n = 0, c = 0;
+  for (let y = b.y + my; y < b.y + b.h - my; y += 2) for (let x = b.x + mx; x < b.x + b.w - mx; x += 2) {
+    if (b.labels[y * W + x] !== b.label) continue;
+    n++;
+    if (sat[y * W + x] > 40) c++;
+  }
+  return n ? c / n : 1;
 }
 
 // where the blob starts and ends inside a strip, along the strip (x for a row, y for a column)

@@ -3,6 +3,9 @@ import { readPhoto } from '../vision/read.js';
 import { loadImageData, loadTemplates, drawDetection } from '../vision/image.js';
 import { ROAD } from '../vision/grid.js';
 
+// share of a card washed out by glare that counts as "shiny" (see shine in vision/read.js)
+const SHINY = 0.15;
+
 // Take a photo of the arranged cards (or pick one from the gallery). The app finds the cards,
 // recognises each one and shows its name on the photo, then puts the city on the board to check.
 export default function PhotoScreen({ onBack, onUse }) {
@@ -52,6 +55,8 @@ export default function PhotoScreen({ onBack, onUse }) {
   const n = city.length;
   const guessed = city.filter((c) => c.guess).length;
   const unsure = city.filter((c) => !c.sure && !c.guess).length;
+  // cards it couldn't read clearly because light shines off them: worth a photo from another angle
+  const shiny = city.filter((c) => !c.sure && (c.shine ?? 0) >= SHINY).length;
   const canUse = Object.keys(found?.result?.placed?.layout ?? {}).length > 0;
 
   return (
@@ -96,6 +101,12 @@ export default function PhotoScreen({ onBack, onUse }) {
               </>
             )}
           </figcaption>
+          {shiny >= 2 && (
+            <p className="shine-tip" role="note">
+              <strong>יש ברק של אור על כמה קלפים</strong>, ולכן קשה לזהות אותם. כדאי לצלם שוב מעט מהצד,
+              או לכבות את האור שמעל העיר. אפשר גם לתקן את הקלפים המסומנים בכתום בלוח.
+            </p>
+          )}
           {found?.result && (
             <label className="check">
               <input type="checkbox" checked={showMask} onChange={(e) => setShowMask(e.target.checked)} />

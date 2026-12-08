@@ -13,6 +13,7 @@
 // The highest of the three is the evidence for that card at that spot.
 import { TILE_IDS } from '../game/board.js';
 import { INNER, overlap, shared, onCard, turnedSample, normalise } from './find.js';
+import { onPaper } from './detect.js';
 
 const TILTS = [0, -0.17, 0.17, -0.35, 0.35]; // small turns, radians
 const SCALES = [0.92, 1.08];
@@ -45,6 +46,7 @@ export function guessRest(img, templates, found, det, seen, size) {
     if (found.some((c) => overlap(c, s) || shared(c, s) > 0.3)) continue; // already a card there
     if (s.cx - s.w * 0.4 < 0 || s.cy - s.h * 0.4 < 0 || s.cx + s.w * 0.4 > W || s.cy + s.h * 0.4 > img.height) continue; // off the photo
     if (onCard(seen, W, s) < 0.4) continue; // mostly floor (or a see-through bag)
+    if (onPaper(det, s)) continue; // on the rules sheet: never a place for a card
     if (spots.some((o) => Math.hypot(o.cx - s.cx, o.cy - s.cy) < size * 0.5)) continue; // seen already
     const d = city.length ? Math.min(...city.map((c) => Math.hypot(c.cx - s.cx, c.cy - s.cy))) : 0;
     spots.push({ ...s, near: d < size * NEAR });
@@ -72,7 +74,7 @@ export function guessRest(img, templates, found, det, seen, size) {
     if (p.score < (s.near ? FLOOR_NEAR : FLOOR_FAR)) continue;
     // where the card ended up after the small shifts must still be free and mostly card: not a
     // place across the gap between two real cards, with half of each in it
-    if ([...found, ...out].some((c) => overlap(c, p) || shared(c, p) > 0.2) || onCard(seen, W, p) < 0.4) continue;
+    if ([...found, ...out].some((c) => overlap(c, p) || shared(c, p) > 0.2) || onCard(seen, W, p) < 0.4 || onPaper(det, p)) continue;
     usedId.add(p.id);
     usedSpot.add(p.k);
     // spots that overlap the one just taken are taken too (two views of the same card)

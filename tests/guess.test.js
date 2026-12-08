@@ -67,4 +67,15 @@ describe('hard cards', () => {
     expect(r.res.recognized.length).toBe(8);
     expect(r.guessed).toEqual([]);
   });
+
+  it('a missing card is never guessed on the rules sheet next to the city', () => {
+    // the beach card is missing; the rules sheet (black lines of text on white) lies right next
+    // to the city, where the beach would go
+    const L = { ...ANSWER };
+    delete L.beach;
+    const sheet = { x: 1075, y: 60, w: 230, h: 420, colour: [246, 246, 242], text: true };
+    const r = read(L, { x0: 260, seed: 31, sheets: [sheet] });
+    expect(r.wrong).toEqual([]);
+    expect(r.res.recognized.filter((c) => c.cx > sheet.x && c.cy > sheet.y && c.cy < sheet.y + sheet.h)).toEqual([]);
+  });
 });
