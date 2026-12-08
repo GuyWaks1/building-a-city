@@ -54,6 +54,7 @@ export function loadCard(id) {
 export function cityPhoto(layout, {
   w: W0 = 150, h: H0 = 110, gap = 10, border = 6, x0 = 50, y0 = 50, table = [190, 150, 105],
   light = 1, tint = [1, 1, 1], noise = 6, seed = 2, jitter = 0, cards = {}, turn = {}, marks = [], sizes = {}, fade = {},
+  tilt = {}, glare = {}, cover = {}, sheets = [],
 } = {}) {
   const ps = Object.values(layout);
   const cols = Math.max(...ps.map((p) => p[1])) + 1, rows = Math.max(...ps.map((p) => p[0])) + 1;
@@ -70,6 +71,13 @@ export function cityPhoto(layout, {
     const d = Math.hypot(x - m.x, y - m.y) / m.r;
     if (x >= 0 && y >= 0 && x < width && y < height && d < 0.75 + 0.25 * Math.sin(x * 0.7) * Math.cos(y * 0.5)) put(x, y, ...m.colour);
   }
+  // flat things on the table that aren't cards: { x, y, w, h, colour, alpha } (a sheet of paper:
+  // alpha 1; a see-through plastic bag: a small alpha)
+  for (const sh of sheets) for (let y = sh.y; y < sh.y + sh.h; y++) for (let x = sh.x; x < sh.x + sh.w; x++) {
+    if (x < 0 || y < 0 || x >= width || y >= height) continue;
+    const p = (y * width + x) * 4, a = sh.alpha ?? 1;
+    for (let c = 0; c < 3; c++) data[p + c] = data[p + c] * (1 - a) + sh.colour[c] * a;
+  }
   const truth = [];
   for (const [id, [r, c]] of Object.entries(layout)) {
     const pic = cards[id] || (cards[id] = loadCard(id));
@@ -84,8 +92,14 @@ export function cityPhoto(layout, {
     const bw = w - 2 * border, bh = h - 2 * border;
     // cover-crop the picture into bw x bh
     const s = Math.max(bw / pic.width, bh / pic.height), ox = (pic.width - bw / s) / 2, oy = (pic.height - bh / s) / 2;
-    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-      const X = cx + x, Y = cy + y;
+    // tilt[id]: the card turned by a small angle (radians) about its centre
+    const a = tilt[id] || 0, co = Math.cos(a), si = Math.sin(a), mx = cx + cw / 2, my = cy + ch / 2;
+    const reach = Math.ceil(Math.hypot(cw, ch) / 2) + 1;
+    for (let Y = Math.floor(my - reach); Y <= my + reach; Y++) for (let X = Math.floor(mx - reach); X <= mx + reach; X++) {
+      // the point of the straight card that lands on photo pixel X, Y
+      const dx = X + 0.5 - mx, dy = Y + 0.5 - my;
+      const x = Math.floor(dx * co + dy * si + cw / 2), y = Math.floor(-dx * si + dy * co + ch / 2);
+      if (x < 0 || y < 0 || x >= cw || y >= ch) continue;
       // the point of the unturned card that lands here
       const [ux, uy] = t === 1 ? [y, cw - 1 - x] : t === 2 ? [cw - 1 - x, ch - 1 - y] : t === 3 ? [ch - 1 - y, x] : [x, y];
       if (X < 0 || Y < 0 || X >= width || Y >= height) continue;
@@ -94,7 +108,23 @@ export function cityPhoto(layout, {
       const q = (sy * pic.width + sx) * 4;
       // fade[id]: a pale print (low on ink), 1 = full colour
       const f = fade[id] ?? 1;
-      put(X, Y, 255 - (255 - pic.data[q]) * f, 255 - (255 - pic.data[q + 1]) * f, 255 - (255 - pic.data[q + 2]) * f);
+      let rgb = [0, 1, 2].map((c) => 255 - (255 - pic.data[q + c]) * f);
+      // glare[id] = [fx, fy, r, strength]: a white patch of reflected light around (fx, fy) (as
+      // parts of the card), radius r (part of the card's width)
+      const g = glare[id];
+      if (g) {
+        const d = Math.hypot((x / cw - g[0]) * cw, (y / ch - g[1]) * ch) / (g[2] * cw);
+        if (d < 1) { const k = (g[3] ?? 1) * (1 - d * d); rgb = rgb.map((v) => v + (250 - v) * k); }
+      }
+      put(X, Y, ...rgb);
+    }
+    // cover[id] = part of the card (from the bottom) hidden under the back of another card, which
+    // sticks out below it
+    if (cover[id]) {
+      const top = cy + Math.round(ch * (1 - cover[id])), bottom = cy + Math.round(ch * 1.35);
+      for (let Y = top; Y < bottom; Y++) for (let X = cx - 4; X < cx + cw + 4; X++) {
+        if (X >= 0 && Y >= 0 && X < width && Y < height) put(X, Y, 238, 236, 230);
+      }
     }
     truth.push({ id, cx: cx + cw / 2, cy: cy + ch / 2 });
   }

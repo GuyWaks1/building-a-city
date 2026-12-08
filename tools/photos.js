@@ -43,8 +43,8 @@ for (const name of fs.readdirSync(dir).filter((f) => /\.jpe?g$/i.test(f) && f.in
   const t0 = Date.now();
   const det = readPhoto(img, templates);
   const rec = det.recognized, placed = det.placed;
-  console.log(`\n== ${name} ${img.width}x${img.height}: ${rec.length} cards, ${Date.now() - t0} ms`);
-  for (const c of rec) console.log(`  (${c.x},${c.y} ${c.w}x${c.h}) ${c.id} ${c.sure ? 'sure' : 'UNSURE'} ${c.confidence.toFixed(2)} on ${c.on?.toFixed(2)}  best: ${c.best.map((b) => b.id + ' ' + b.score.toFixed(2)).join(', ')}`);
+  console.log(`\n== ${name} ${img.width}x${img.height}: ${rec.length} cards, ${Date.now() - t0} ms, card ${det.card ? Math.round(det.card.w) + 'x' + Math.round(det.card.h) : '?'}`);
+  for (const c of rec) console.log(`  (${c.x},${c.y} ${c.w}x${c.h}) ${c.id} ${c.guess ? 'GUESS' : c.sure ? 'sure' : 'UNSURE'} ${c.confidence.toFixed(2)} on ${c.on?.toFixed(2)}  best: ${c.best.map((b) => b.id + ' ' + b.score.toFixed(2)).join(', ')}`);
   if (truth[name]) {
     const t = truth[name], miss = [];
     let ok = 0;

@@ -50,7 +50,8 @@ export default function PhotoScreen({ onBack, onUse }) {
   // the city's cards that were recognised (the main-road card and things that aren't cards don't count)
   const city = found?.result?.recognized.filter((c) => c.id && c.id !== ROAD) ?? [];
   const n = city.length;
-  const unsure = city.filter((c) => !c.sure).length;
+  const guessed = city.filter((c) => c.guess).length;
+  const unsure = city.filter((c) => !c.sure && !c.guess).length;
   const canUse = Object.keys(found?.result?.placed?.layout ?? {}).length > 0;
 
   return (
@@ -88,7 +89,9 @@ export default function PhotoScreen({ onBack, onUse }) {
                   {n === 14 ? 'נמצאו כל 14 הקלפים' : n === 0 ? 'לא נמצאו קלפים' : `נמצאו ${n} קלפים מתוך 14`}
                 </strong>
                 {n !== 14 && <span> – אם כל הקלפים בתמונה, כדאי לצלם שוב: מלמעלה ובלי השתקפויות. את החסרים אפשר גם להוסיף בלוח.</span>}
-                {n > 0 && (unsure ? <span> · {unsure === 1 ? 'קלף אחד מסומן בכתום – כדאי לבדוק אותו' : `${unsure} קלפים מסומנים בכתום – כדאי לבדוק אותם`}</span> : <span> · כל הקלפים זוהו בביטחון</span>)}
+                {n > 0 && !unsure && !guessed && <span> · כל הקלפים זוהו בביטחון</span>}
+                {unsure > 0 && <span> · {unsure === 1 ? 'קלף אחד מסומן בכתום – כדאי לבדוק אותו' : `${unsure} קלפים מסומנים בכתום – כדאי לבדוק אותם`}</span>}
+                {guessed > 0 && <span> · {guessed === 1 ? 'קלף אחד הוא ניחוש (מסגרת מקווקוות וסימן שאלה) – כדאי לבדוק אותו' : `${guessed} קלפים הם ניחוש (מסגרת מקווקוות וסימן שאלה) – כדאי לבדוק אותם`}</span>}
                 <span className="tech"> <bdi>({found.ms} ms)</bdi></span>
               </>
             )}

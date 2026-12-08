@@ -36,7 +36,8 @@ export function loadTemplates() {
 }
 
 // Draws the photo (or the mask: what looks like card rather than floor) with an outline around
-// each card found and its name (green = sure, orange = please check). The road
+// each card found and its name (green = sure, orange = please check; a guess for a card that
+// couldn't be read clearly gets a dashed outline and a question mark). The road
 // card is labelled "כביש" (it is recognised but not placed on the board).
 export function drawDetection(canvas, image, result, { showMask = false } = {}) {
   const { width: W, height: H } = image;
@@ -59,8 +60,11 @@ export function drawDetection(canvas, image, result, { showMask = false } = {}) 
   result.recognized.forEach((c, i) => {
     const colour = !c.id ? '#ff2d55' : c.sure ? '#1f9d55' : '#f08a00';
     ctx.strokeStyle = colour;
+    ctx.setLineDash(c.guess ? [lw * 3, lw * 2] : []);
     ctx.strokeRect(c.x + lw / 2, c.y + lw / 2, c.w - lw, c.h - lw);
-    const label = c.id ? (TILE_INFO[c.id]?.short ?? 'כביש') : String(i + 1);
+    ctx.setLineDash([]);
+    const name = c.id ? (TILE_INFO[c.id]?.short ?? 'כביש') : String(i + 1);
+    const label = c.guess ? name + '?' : name;
     const size = Math.max(11, Math.min(c.h / 4.5, c.w / (label.length * 0.62)));
     ctx.font = `600 ${Math.round(size)}px system-ui, sans-serif`;
     ctx.direction = 'rtl';
