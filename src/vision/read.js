@@ -2,14 +2,44 @@
 import { detectCards } from './detect.js';
 import { findCards } from './find.js';
 import { placeOnGrid } from './grid.js';
+import { guessRest } from './guess.js';
 
 // img: ImageData-like (longer side about 800 px). templates: cardTemplates(pictures).
 // Returns { recognized, placed, mask, card } (mask and card: what looks like card, and the usual
 // card size, from detectCards; they guide the search and the debug view).
 export function readPhoto(img, templates) {
   const det = detectCards(img);
-  const size = det.card ? Math.sqrt(det.card.w * det.card.h) : null;
-  const recognized = findCards(img, templates, { size, mask: det.mask });
+  // card or glare: a washed-out card is not floor
+  const seen = det.bright ? det.mask.map((v, i) => v | det.bright[i]) : det.mask;
+  let size = det.card ? Math.sqrt(det.card.w * det.card.h) : null;
+  let recognized = findCards(img, templates, { size, mask: seen });
+  // The size from detectCards can be far off (a sheet of paper or a big patch of glare looks like
+  // one huge card). The cards that matched clearly show the real size: if it differs, search again
+  // at that size, and keep whichever reading matched better.
+  for (let i = 0; i < 2; i++) {
+    const real = typicalSize(recognized);
+    if (!real || (size && Math.abs(Math.log(real / size)) < 0.12)) break;
+    const again = findCards(img, templates, { size: real, mask: seen, sizes: [0.9, 1, 1.1] });
+    if (quality(again) <= quality(recognized)) break;
+    recognized = again;
+    size = real;
+  }
+  // an unsure card lying mostly on floor is more likely a patch of floor that looks a little like
+  // it (the pale synagogue looks like light wood): it goes back to the missing cards
+  const kept = recognized.filter((c) => c.sure || c.on === undefined || c.on >= 0.5);
+  if (kept.length < recognized.length) recognized = Object.assign(kept, { cands: recognized.cands });
+  // cards still missing: a clever guess for each card-shaped spot that is left over
+  const guessed = guessRest(img, templates, recognized, det, seen, size ?? typicalSize(recognized));
+  if (guessed.length) recognized = Object.assign([...recognized, ...guessed], { cands: recognized.cands });
   const placed = placeOnGrid(recognized);
-  return { recognized, placed, mask: det.mask, card: det.card };
+  return { recognized, placed, mask: det.mask, card: det.card, size };
 }
+
+// the usual size (square root of the area) of the cards that matched clearly, if there are a few
+export function typicalSize(cards) {
+  const s = cards.filter((c) => c.id !== 'road' && c.score >= 0.7).map((c) => Math.sqrt(c.w * c.h)).sort((a, b) => a - b);
+  return s.length >= 3 ? s[s.length >> 1] : null;
+}
+
+// how good a reading is: sure cards count most, then how well they match
+const quality = (cards) => cards.reduce((q, c) => q + (c.sure ? 1 : 0.3) * c.score, 0);

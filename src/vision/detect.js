@@ -63,6 +63,14 @@ export function detectCards(img, { expected = 14 } = {}) {
   const fRef = borderStats(fd, W, H), sRef = borderStats(sd, W, H);
   const fThreshold = fRef.p90 * 1.5 + 6, sThreshold = sRef.p90 * 1.2 + 3;
   for (let i = 0; i < N; i++) if (mask[i] && fd[i] < fThreshold && sd[i] < sThreshold) mask[i] = 0;
+  // Glare on a glossy card washes it out to plain white: no texture or colour left, but clearly
+  // brighter than the floor around it. Kept apart from the mask (a big white patch would spoil the
+  // card size and the cutting into cards); the card reader uses it to tell glare from floor.
+  const bright = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const fl = 0.3 * floor[i * 3] + 0.59 * floor[i * 3 + 1] + 0.11 * floor[i * 3 + 2];
+    if (lum[i] > fl + 28 && lum[i] > 200 && fd[i] > fThreshold) bright[i] = 1;
+  }
 
   const r = Math.max(1, Math.round(Math.min(W, H) / 200));
   mask = erode(dilate(mask, W, H, 1), W, H, 1); // close 1px breaks in outlines
@@ -72,7 +80,7 @@ export function detectCards(img, { expected = 14 } = {}) {
 
   const blobs = components(mask, W, H).filter((b) => b.area > N * 0.001);
   for (const b of blobs) b.raw = raw;
-  if (!blobs.length) return { cards: [], card: null, mask, background, threshold };
+  if (!blobs.length) return { cards: [], card: null, mask, bright, background, threshold };
 
   const card = cardSize(blobs, expected);
   const cards = [], groups = [];
@@ -100,7 +108,7 @@ export function detectCards(img, { expected = 14 } = {}) {
     for (const c of options[0]) cards.push({ ...c, group });
   }
   cards.sort((a, b) => a.cy - b.cy || a.cx - b.cx);
-  return { cards, card, groups, mask, background, threshold };
+  return { cards, card, groups, mask, bright, background, threshold };
 }
 
 // Ways to cut a group of touching cards into cards. Each option is a list of rectangles.
