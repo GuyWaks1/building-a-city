@@ -55,7 +55,7 @@ export default function App() {
 
       <InstallHint />
 
-      <footer className="foot">15 תנאים · 14 אתרים · פתרון אחד נכון</footer>
+      <footer className="foot">17 תנאים · 14 אתרים · 8 ערים נכונות</footer>
     </main>
   );
 }

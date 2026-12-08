@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
 import { scoreLayout } from '../game/score.js';
-import { ANSWER } from '../game/answer.js';
+import { ANSWERS } from '../game/answer.js';
 import { viewBounds } from '../game/board.js';
+import { bounds } from '../game/rules.js';
 import CityGrid from './CityGrid.jsx';
 
-// The check: score, the clues that don't hold, and (on request) a comparison with the answer.
+// The check: score, the clues that don't hold, and (on request) a comparison with the nearest
+// correct city. The clues allow several cities; after a win the player can see all of them.
 export default function Result({ layout, onBack }) {
   const s = useMemo(() => scoreLayout(layout), [layout]);
   const [compare, setCompare] = useState(false);
   const [showAnswer, setShowAnswer] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const failed = s.clues.filter((c) => !c.ok);
   const right = new Set(s.correct);
 
@@ -22,9 +25,13 @@ export default function Result({ layout, onBack }) {
       <section className={'score' + (s.exact ? ' win' : '')} aria-live="polite">
         <div className="score-num"><bdi>{s.passed}/{s.total}</bdi></div>
         <div>
-          <div className="score-title">{s.exact ? 'כל הכבוד! זו העיר הנכונה' : headline(failed.length)}</div>
+          <div className="score-title">{s.exact ? 'כל הכבוד! העיר עומדת בכל התנאים' : headline(failed.length)}</div>
           <div className="score-sub">{s.passed} מתוך {s.total} תנאים מתקיימים</div>
-          <div className="score-sub">{s.correct.length} מתוך 14 קלפים במקום הנכון</div>
+          {s.exact ? (
+            <div className="score-sub">זו אחת מ־{ANSWERS.length} הערים האפשריות</div>
+          ) : (
+            <div className="score-sub">{s.correct.length} מתוך 14 קלפים במקום, לפי הפתרון הקרוב ביותר</div>
+          )}
         </div>
       </section>
 
@@ -45,17 +52,35 @@ export default function Result({ layout, onBack }) {
       {!s.exact && (
         <section className="compare">
           <button type="button" className="toggle" aria-expanded={compare} onClick={() => setCompare(!compare)}>
-            {compare ? 'הסתרת ההשוואה' : 'השוואה לפתרון: אילו קלפים לא במקום?'}
+            {compare ? 'הסתרת ההשוואה' : 'השוואה לפתרון הקרוב: אילו קלפים לא במקום?'}
           </button>
           {compare && (
             <>
               <p className="hint">ירוק – במקום הנכון. אדום – צריך לזוז.</p>
               <CityGrid layout={layout} mark={(id) => (right.has(id) ? 'right' : 'wrong')} label="העיר שלכם" small />
               <button type="button" className="toggle" aria-expanded={showAnswer} onClick={() => setShowAnswer(!showAnswer)}>
-                {showAnswer ? 'הסתרת הפתרון' : 'הצגת הפתרון המלא'}
+                {showAnswer ? 'הסתרת הפתרון' : 'הצגת הפתרון הקרוב'}
               </button>
-              {showAnswer && <CityGrid layout={ANSWER} view={viewBounds(ANSWER)} label="הפתרון" small />}
+              {showAnswer && <CityGrid layout={s.answer} view={viewBounds(s.answer)} label="הפתרון הקרוב" small />}
             </>
+          )}
+        </section>
+      )}
+
+      {s.exact && (
+        <section className="compare">
+          <button type="button" className="toggle" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+            {showAll ? 'הסתרת הפתרונות' : `הצגת כל ${ANSWERS.length} הערים האפשריות`}
+          </button>
+          {showAll && (
+            <ol className="answers">
+              {ANSWERS.map((a, i) => (
+                <li key={i} className={i === s.index ? 'mine' : undefined}>
+                  <span className="answers-title">{i === s.index ? `פתרון ${i + 1} – העיר שלכם` : `פתרון ${i + 1}`}</span>
+                  <CityGrid layout={a} view={bounds(a)} label={`פתרון ${i + 1}`} small />
+                </li>
+              ))}
+            </ol>
           )}
         </section>
       )}

@@ -1,13 +1,12 @@
 // Tests candidate extra conditions against the layouts the current clues allow.
 // Adding a condition can only remove layouts, so filtering the search results is exact.
-// Usage: node tools/tighten.js [--loose-sarah]   (the loose reading of clue 3 leaves 2 layouts)
-import { bounds, DEFAULT_OPTS } from '../src/game/rules.js';
+// Usage: node tools/tighten.js
+import { bounds } from '../src/game/rules.js';
 import { ANSWER as MINE } from '../src/game/answer.js';
 import { solveAll } from './solve.js';
 
-const opts = { ...DEFAULT_OPTS, sarahStrict: !process.argv.includes('--loose-sarah') };
-const { layouts } = solveAll(opts);
-console.log('layouts the clues allow:', layouts.length, JSON.stringify(opts));
+const { layouts } = solveAll();
+console.log('layouts the clues allow:', layouts.length);
 
 const south = (a, b) => a[1] === b[1] && a[0] === b[0] + 1; // a directly south of b
 const adj = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;

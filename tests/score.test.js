@@ -1,18 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { scoreLayout, matchAnswer, isComplete } from '../src/game/score.js';
-import { ANSWER } from '../src/game/answer.js';
+import { ANSWER, ANSWERS } from '../src/game/answer.js';
 
 const shift = (L, dr, dc) => Object.fromEntries(Object.entries(L).map(([id, [r, c]]) => [id, [r + dr, c + dc]]));
 
 describe('scoring', () => {
-  it('the answer scores 16 of 16 and every card is right', () => {
+  it('every correct city scores 18 of 18, and is recognised as that city', () => {
+    ANSWERS.forEach((L, i) => expect(scoreLayout(L)).toMatchObject({ passed: 18, total: 18, exact: true, index: i }));
     const s = scoreLayout(ANSWER);
-    expect(s).toMatchObject({ passed: 16, total: 16, exact: true });
     expect(s.correct).toHaveLength(14);
   });
 
   it('the answer anywhere on the board is still exact', () => {
-    expect(scoreLayout(shift(ANSWER, -2, 3))).toMatchObject({ passed: 16, exact: true });
+    expect(scoreLayout(shift(ANSWER, -2, 3))).toMatchObject({ passed: 18, exact: true });
   });
 
   it('swapping two cards: 12 right, and the failed clues are listed by number', () => {
@@ -20,8 +20,8 @@ describe('scoring', () => {
     expect(s.exact).toBe(false);
     expect(s.correct).toHaveLength(12);
     expect(s.correct).not.toContain('bus');
-    expect(s.passed).toBe(14);
-    expect(s.clues.filter((c) => !c.ok).map((c) => c.n)).toEqual([9, 10]);
+    expect(s.passed).toBe(16);
+    expect(s.clues.filter((c) => !c.ok).map((c) => c.n)).toEqual([11, 12]);
   });
 
   it('one card moved away does not make the rest count as wrong', () => {
@@ -42,9 +42,17 @@ describe('scoring', () => {
     expect(() => scoreLayout(rest)).toThrow();
   });
 
-  it('note is clue 0 and the sheet clues are 1..15', () => {
+  it('a city close to another correct city is compared with that one', () => {
+    // solution 5 (park east of Pistuk, beach east of city hall) with the bus moved
+    const s = scoreLayout({ ...ANSWERS[4], bus: [3, 3] });
+    expect(s.index).toBe(4);
+    expect(s.correct).toHaveLength(13);
+    expect(s.exact).toBe(false);
+  });
+
+  it('note is clue 0 and the sheet clues are 1..17', () => {
     const s = scoreLayout(ANSWER);
-    expect(s.clues.map((c) => c.n)).toEqual([...Array(16).keys()]);
+    expect(s.clues.map((c) => c.n)).toEqual([...Array(18).keys()]);
     expect(s.clues[1].text).toContain('מגרש הכדורגל');
   });
 });
