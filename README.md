@@ -3,7 +3,8 @@
 An iPhone web app (Hebrew, add to home screen) for the "תרגיל בניית עיר" game:
 players arrange 14 picture cards into a city in 15 minutes so that every clue holds.
 The app reads a photo of the arrangement and shows which clues pass, which fail,
-and how close the city is to the correct answer.
+and how close the city is to the nearest correct city. The clues allow 8 different cities on
+purpose, so players can find their own solution.
 
 Everything runs on the phone and is free: no paid AI, hosted on GitHub Pages.
 
@@ -44,12 +45,13 @@ new version of the app (the page and service worker are never cached).
 ## Folders
 
 - `src/` – the React app (Hebrew, right-to-left, installable on the iPhone home screen).
-- `src/game/rules.js` – the game rules and the 15 clues as code, shared by the app and the tools.
-- `src/game/answer.js` – the one correct city.
+- `src/game/rules.js` – the game rules and the 17 clues as code, shared by the app and the tools.
+- `src/game/answer.js` – the 8 correct cities (the game sheet's own answer first).
 - `public/icon.svg` – the app icon; all home-screen icon sizes are generated from it on build.
-- `tools/solve.js` – a search that finds every layout satisfying all clues (currently exactly one).
-- `tools/readings.js` – an independent second solver. It checks that every reasonable way a
-  player might read the sentences still gives exactly that one answer (exit code 1 if not).
+- `tools/solve.js` – a search that finds every layout satisfying all clues (currently 8).
+- `tools/readings.js` – an independent second solver. It must find exactly the 8 cities in
+  `answer.js`, and the sheet's answer must hold under every reasonable way a player might read
+  the sentences; it prints how many cities each reading allows (exit code 1 if a check fails).
 - `tools/tighten.js` – tries candidate extra clues against the layouts the clues allow.
 - `tools/photos.js` – runs the photo reader on every picture in `photos/` (real photos, kept out of
   git) and writes `photos/out/` with the cards outlined. With `photos/truth.json`
