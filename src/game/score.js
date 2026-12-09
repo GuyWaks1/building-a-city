@@ -33,7 +33,7 @@ export function matchAnswer(layout) {
 }
 
 // { clues: [{ n, text, ok }], passed, total, correct: [ids], exact, answer, index }
-// n = 0 for the note ("every site touches another"), 1..17 for the clues on the sheet.
+// n = 0 for the note ("every site touches another"), 1..18 for the clues on the sheet.
 // exact = the city is one of the correct cities (then every clue holds); answer = the nearest one.
 export function scoreLayout(layout) {
   if (!isComplete(layout)) throw new Error('scoreLayout needs all 14 cards on the board');
