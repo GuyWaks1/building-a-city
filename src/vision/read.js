@@ -5,8 +5,8 @@ import { placeOnGrid } from './grid.js';
 import { guessRest } from './guess.js';
 
 // img: ImageData-like (longer side about 800 px). templates: cardTemplates(pictures).
-// Returns { recognized, placed, mask, card } (mask and card: what looks like card, and the usual
-// card size, from detectCards; they guide the search and the debug view).
+// Returns { recognized, placed, mask, card, size, det } (mask and card: what looks like card, and the
+// usual card size, from detectCards; they guide the search and the debug view; det: all of detectCards).
 export function readPhoto(img, templates) {
   const det = detectCards(img);
   // card or glare: a washed-out card is not floor
@@ -42,7 +42,7 @@ export function readPhoto(img, templates) {
   // the cards it couldn't read are shiny)
   if (det.bright) for (const c of recognized) c.shine = onCard(det.bright, img.width, c);
   const placed = placeOnGrid(recognized);
-  return { recognized, placed, mask: det.mask, card: det.card, size };
+  return { recognized, placed, mask: det.mask, card: det.card, size, det };
 }
 
 // Cards printed smaller than the usual card (square root of the area), measured on the real photos.

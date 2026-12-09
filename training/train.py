@@ -9,6 +9,7 @@ A small open image model (MobileNetV3, already trained on everyday photos) is ta
 Some photos are never used for training (TEST below): the honest score is on those.
 
 Usage (from the repo root):  <python> training/train.py [--epochs N] [--test a,b,c] [--out name]
+  smaller and faster: CARD_ARCH=mobilenet_v3_small CARD_SIZE=160 <python> training/train.py ...
 Writes training/out/<name>.pt and .onnx, and prints the scores.
 """
 import argparse, json, math, os, random, time
@@ -20,7 +21,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IDS = ['mall', 'sarah', 'kindergarten', 'field', 'school', 'train', 'pistuk', 'cityHall', 'synagogue',
        'park', 'beach', 'police', 'grocery', 'bus', 'road']
 NONE = len(IDS)  # the 16th answer: no card here
-SIZE = 192  # the model sees each place as SIZE x SIZE
+# the model sees each place as SIZE x SIZE; ARCH: mobilenet_v3_large or mobilenet_v3_small (faster)
+# (set by environment, so the data-making workers see them too)
+SIZE = int(os.environ.get('CARD_SIZE', 192))
+ARCH = os.environ.get('CARD_ARCH', 'mobilenet_v3_large')
 TEST = ['real-4.jpg', 'real-11.jpg', 'real-14.jpg', 'real-17.jpg', 'real-21.jpg', 'real-22.jpg']
 MEAN, STD = np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225])
 
@@ -181,7 +185,7 @@ class Data(torch.utils.data.Dataset):
 
 
 def make_model():
-    m = torchvision.models.mobilenet_v3_large(weights='IMAGENET1K_V2')
+    m = torchvision.models.mobilenet_v3_large(weights='IMAGENET1K_V2') if ARCH == 'mobilenet_v3_large'         else torchvision.models.mobilenet_v3_small(weights='IMAGENET1K_V1')
     m.classifier[3] = nn.Linear(m.classifier[3].in_features, NONE + 1)
     return m
 
@@ -238,7 +242,7 @@ def main():
     test = [t for t in args.test.split(',') if t]
     train = [n for n in boxes if n not in test]
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
-    print(f'train photos {len(train)}, test photos {len(test)}, device {dev}')
+    print(f'train photos {len(train)}, test photos {len(test)}, device {dev}, {ARCH} at {SIZE} px')
     data = Data(boxes, train, args.per_epoch)
     model = make_model().to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
