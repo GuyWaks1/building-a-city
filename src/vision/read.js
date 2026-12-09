@@ -1,6 +1,6 @@
 // Photo -> cards -> board, the whole way. Shared by the app, the tests and tools/photos.js.
-import { detectCards } from './detect.js';
-import { findCards } from './find.js';
+import { detectCards, onPaper } from './detect.js';
+import { findCards, onCard } from './find.js';
 import { placeOnGrid } from './grid.js';
 import { guessRest } from './guess.js';
 
@@ -25,12 +25,16 @@ export function readPhoto(img, templates) {
     size = real;
   }
   // an unsure card lying mostly on floor is more likely a patch of floor that looks a little like
-  // it (the pale synagogue looks like light wood): it goes back to the missing cards
-  const kept = recognized.filter((c) => c.sure || c.on === undefined || c.on >= 0.5);
+  // it (the pale synagogue looks like light wood), and one on the rules sheet a look-alike in the
+  // text: it goes back to the missing cards, so the guess can try it in the city
+  const kept = recognized.filter((c) => c.sure || ((c.on === undefined || c.on >= 0.5) && !onPaper(det, c)));
   if (kept.length < recognized.length) recognized = Object.assign(kept, { cands: recognized.cands });
   // cards still missing: a clever guess for each card-shaped spot that is left over
   const guessed = guessRest(img, templates, recognized, det, seen, size ?? typicalSize(recognized));
   if (guessed.length) recognized = Object.assign([...recognized, ...guessed], { cands: recognized.cands });
+  // how much of each card is washed out by glare (the photo screen suggests another angle when
+  // the cards it couldn't read are shiny)
+  if (det.bright) for (const c of recognized) c.shine = onCard(det.bright, img.width, c);
   const placed = placeOnGrid(recognized);
   return { recognized, placed, mask: det.mask, card: det.card, size };
 }

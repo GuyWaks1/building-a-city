@@ -287,6 +287,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .photo figcaption .ok { color: var(--good); }
 .photo figcaption .warn { color: var(--bad); }
 .photo .tech { color: var(--muted); font-size: 0.8rem; }
+.shine-tip { margin: 0; padding: 10px 14px; border-radius: 12px; font-size: 0.92rem; background: rgb(240 138 0 / 0.12); border: 1px solid rgb(240 138 0 / 0.45); }
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.92rem; color: var(--muted); }
 .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
 .cell.unsure { border: 3px solid #f08a00; box-shadow: 0 0 0 2px rgb(240 138 0 / 0.35); }

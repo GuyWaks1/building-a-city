@@ -71,12 +71,15 @@ export function cityPhoto(layout, {
     const d = Math.hypot(x - m.x, y - m.y) / m.r;
     if (x >= 0 && y >= 0 && x < width && y < height && d < 0.75 + 0.25 * Math.sin(x * 0.7) * Math.cos(y * 0.5)) put(x, y, ...m.colour);
   }
-  // flat things on the table that aren't cards: { x, y, w, h, colour, alpha } (a sheet of paper:
-  // alpha 1; a see-through plastic bag: a small alpha)
+  // flat things on the table that aren't cards: { x, y, w, h, colour, alpha, text } (a sheet of
+  // paper: alpha 1; a see-through plastic bag: a small alpha; text: lines of black "words", like
+  // the rules sheet)
   for (const sh of sheets) for (let y = sh.y; y < sh.y + sh.h; y++) for (let x = sh.x; x < sh.x + sh.w; x++) {
     if (x < 0 || y < 0 || x >= width || y >= height) continue;
     const p = (y * width + x) * 4, a = sh.alpha ?? 1;
-    for (let c = 0; c < 3; c++) data[p + c] = data[p + c] * (1 - a) + sh.colour[c] * a;
+    const u = x - sh.x, v = y - sh.y;
+    const ink = sh.text && u > 12 && u < sh.w - 12 && v > 12 && v < sh.h - 12 && v % 14 < 3 && Math.sin(u * 0.21 + v) > -0.6;
+    for (let c = 0; c < 3; c++) data[p + c] = ink ? 30 : data[p + c] * (1 - a) + sh.colour[c] * a;
   }
   const truth = [];
   for (const [id, [r, c]] of Object.entries(layout)) {
