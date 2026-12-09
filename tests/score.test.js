@@ -5,14 +5,14 @@ import { ANSWER, ANSWERS } from '../src/game/answer.js';
 const shift = (L, dr, dc) => Object.fromEntries(Object.entries(L).map(([id, [r, c]]) => [id, [r + dr, c + dc]]));
 
 describe('scoring', () => {
-  it('every correct city scores 18 of 18, and is recognised as that city', () => {
-    ANSWERS.forEach((L, i) => expect(scoreLayout(L)).toMatchObject({ passed: 18, total: 18, exact: true, index: i }));
+  it('every correct city scores 19 of 19, and is recognised as that city', () => {
+    ANSWERS.forEach((L, i) => expect(scoreLayout(L)).toMatchObject({ passed: 19, total: 19, exact: true, index: i }));
     const s = scoreLayout(ANSWER);
     expect(s.correct).toHaveLength(14);
   });
 
   it('the answer anywhere on the board is still exact', () => {
-    expect(scoreLayout(shift(ANSWER, -2, 3))).toMatchObject({ passed: 18, exact: true });
+    expect(scoreLayout(shift(ANSWER, -2, 3))).toMatchObject({ passed: 19, exact: true });
   });
 
   it('swapping two cards: 12 right, and the failed clues are listed by number', () => {
@@ -20,8 +20,8 @@ describe('scoring', () => {
     expect(s.exact).toBe(false);
     expect(s.correct).toHaveLength(12);
     expect(s.correct).not.toContain('bus');
-    expect(s.passed).toBe(16);
-    expect(s.clues.filter((c) => !c.ok).map((c) => c.n)).toEqual([11, 12]);
+    expect(s.passed).toBe(17);
+    expect(s.clues.filter((c) => !c.ok).map((c) => c.n)).toEqual([14, 15]);
   });
 
   it('one card moved away does not make the rest count as wrong', () => {
@@ -50,9 +50,9 @@ describe('scoring', () => {
     expect(s.exact).toBe(false);
   });
 
-  it('note is clue 0 and the sheet clues are 1..17', () => {
+  it('note is clue 0 and the sheet clues are 1..18', () => {
     const s = scoreLayout(ANSWER);
-    expect(s.clues.map((c) => c.n)).toEqual([...Array(18).keys()]);
+    expect(s.clues.map((c) => c.n)).toEqual([...Array(19).keys()]);
     expect(s.clues[1].text).toContain('מגרש הכדורגל');
   });
 });

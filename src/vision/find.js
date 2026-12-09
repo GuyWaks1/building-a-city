@@ -29,6 +29,8 @@ export const SURE = 0.6;
 // The main-road picture is mostly a smooth fade from light to dark, which fits part of many cards
 // a little; the real road card fits it far better, so it needs a higher score.
 export const ROAD_SCORE = 0.85;
+// how much better than a city card the road picture must fit the same place to take it
+const ROAD_YIELD = 0.16;
 const enough = (c) => c.score >= (c.id === 'road' ? ROAD_SCORE : MIN_SCORE);
 
 // pictures: { id: ImageData-like }. Made once per session (the pictures don't change).
@@ -147,6 +149,12 @@ export function findCards(img, templates, { size, mask, sizes = SIZES } = {}) {
     if (c.on !== undefined && c.on < 0.35 && c.score < 0.85 && !(c.score >= SURE && c.score - rival(cands, c) >= 0.075)) continue;
     // real cards don't lie on top of each other
     if (chosen.some((o) => o.id === c.id || overlap(o, c) || shared(o, c) > 0.2)) continue;
+    // the main-road picture (a road fading into the distance) also fits a strip of other cards, like
+    // the field: where a city card not placed yet fits the same place almost as well, and fits
+    // nowhere else better, it is that card
+    if (c.id === 'road' && cands.some((o) => o.id !== 'road' && o.score >= Math.max(SURE, c.score - ROAD_YIELD)
+      && !chosen.some((d) => d.id === o.id) && !cands.some((d) => d.id === o.id && d.score > o.score)
+      && (overlap(o, c) || shared(o, c) > 0.2))) continue;
     chosen.push(c);
   }
   // how sure: by how much the picture beats the other pictures that fit the same place (one that

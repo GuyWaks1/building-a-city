@@ -54,8 +54,10 @@ export function walkDistances(layout, from, skip) {
 // tools/readings.js checks how many cities other readings would allow.
 export const RULES = [
   {
-    id: 'connected', // the note: every site touches another, and the city is one piece
-    check: (L) => Object.keys(walkDistances(L, 'mall')).length === Object.keys(L).length,
+    // the note: every site touches at least one other site, side by side (not diagonally). The city
+    // need not be one piece by this rule alone (the clues tie all 14 sites together anyway).
+    id: 'touching',
+    check: (L) => Object.entries(L).every(([id, p]) => Object.entries(L).some(([o, q]) => o !== id && adjacent(p, q))),
   },
   { id: 'fieldNorth', check: (L, x) => L.field[0] === x.b.minR },
   // the road runs along the west, and the mall touches it: the mall is in the westernmost column
@@ -137,36 +139,41 @@ function line(L, ids) {
   return p.every((q, i) => q[0] === p[0][0] + dr * i && q[1] === p[0][1] + dc * i);
 }
 
-// The general note on the game sheet (checked by the 'connected' rule; walking is only between
-// side-by-side tiles, which is how walkDistances and the straight-line rules work).
-export const NOTE = 'כל אתר צמוד לפחות לאתר אחד אחר. הולכים רק מאתר לאתר צמוד – לא באלכסון ולא דרך משבצת ריקה.';
+// The general note on the game sheet, in its words (checked by the 'touching' rule; sites are near
+// or side by side only up/down/left/right, which is how adjacent, walkDistances and the
+// straight-line rules work). The sheet also says the order of the clues means nothing and the city
+// need not have any set or symmetric shape: nothing to check.
+export const NOTE = 'כאשר אתרים קרובים או צמודים הם נדרשים להיות אנכיים או אופקיים אחד לשני. האנשים בעיר לא יכולים ללכת ב"אלכסון" בין מבנים. יש למקם כל אתר כך שיהיה צמוד לפחות לאתר אחר אחר.';
 
-// The sentences players read (the game sheet, December 2026). Each is checked by one or more rules.
+// The sentences players read, in the order and words of the game sheet (December 2026). Each is checked by one or more rules.
 // They allow 8 different cities (src/game/answer.js), so players can find their own solution.
 export const CLUES = [
   { text: 'מגרש הכדורגל נמצא בחלק הצפוני ביותר של העיר.', rules: ['fieldNorth'] },
-  { text: 'ממערב לעיר עובר כביש ראשי ארוך מאוד, ולאחרונה נבנה קניון צמוד אליו.', rules: ['mallRoad'] },
   { text: 'שרה כבר לא סוגרת את חלונות הבית בגלל רעש המשאיות מהכביש, מאז שנפתחו הרבה חנויות חדשות ממש ליד הבית שלה.', rules: ['sarahQuiet'] },
-  { text: 'לשרה 3 ילדים, 2 מהם קטנים והולכים לגן ילדים הסמוך. בתחילת השנה שרה הייתה מודאגת ולכן הייתה מתצפתת מהחלון.', rules: ['sarahKindergarten'] },
-  { text: 'לאחר ששרה מורידה את הילדים בגן, היא ממשיכה בדרך ישרה ומלווה את בנה, שחקן הכדורגל לביה"ס. הוא תמיד מתפתה לעצור במגרש.', rules: ['straightLine'] },
   { text: 'ראש העיר היה בעברו מורה, ולכן חשוב לו להיות קרוב לעשייה החינוכית.', rules: ['cityHallEducation'] },
+  { text: 'כשפיסטוק יוצא מהבית הוא אוהב לשבת על הספסל בפארק הסמוך ולהאכיל את היונים.', rules: ['pistukPark'] },
+  { text: 'הרב התלונן בפני מנהל תחנת הרכבת הקלה שהכריזה מפריעה לתפילות בבית הכנסת הצמוד.', rules: ['trainSynagogue'] },
+  { text: 'לאחר ששרה מורידה את הילדים בגן, היא ממשיכה בדרך ישרה ומלווה את בנה, שחקן הכדורגל לביה"ס. הוא תמיד מתפתה לעצור במגרש.', rules: ['straightLine'] },
   { text: 'בחורף, בית העירייה סובל מרוחות ים חזקות.', rules: ['cityHallBeach'] },
+  { text: 'לאחרונה נבנה קניון צמוד לכביש הראשי.', rules: ['mallRoad'] },
   { text: 'הגננת מתעקשת לקחת את הילדים לטיולים רגליים בחוף הים, אבל ההורים מתלוננים שטיול שאורכו לפחות 3 אתרים הוא ארוך מדי.', rules: ['kindergartenFarBeach'] },
   { text: 'כבר שנים שפיסטוק מתעורר לקולות בכי זאטוטים, זאת למרות בעיית השמיעה שלו.', rules: ['pistukKindergarten'] },
-  { text: 'כשפיסטוק יוצא מהבית הוא אוהב לשבת על הספסל בפארק הסמוך ולהאכיל את היונים.', rules: ['pistukPark'] },
+  { text: 'לשרה 3 ילדים, 2 מהם קטנים והולכים לגן ילדים הסמוך. בתחילת השנה שרה הייתה מודאגת ולכן הייתה מתצפתת מהחלון.', rules: ['sarahKindergarten'] },
+  // where the road runs (west of the city, the only main road): a fact the other clues use, not
+  // something a city can break
+  { text: 'ממערב לעיר עובר כביש ראשי ארוך מאוד. לא עובר עוד כביש ראשי בעיר. יתר הכבישים בעיר הם יחסית שקטים ולרוב לא עוברות שם כמעט מכוניות.', rules: [] },
+  { text: 'מפקד תחנת המשטרה זרק לאחרונה עקיצה לראש העיר: "רחוק מהעין, רחוק מהלב. כמה נוח לשים אותנו בקצוות שונים"', rules: ['policeFarCityHall'] },
   { text: 'הדרך הישרה לתחנת האוטובוס מהבית של פיסטוק מסוכנת לו מאוד, בעיקר בשל התמכרותו לממתקים.', rules: ['busStraight'] },
   { text: 'גן הילדים ותחנת האוטובוס נמצאים בשני קצוות מנוגדים של העיר.', rules: ['kindergartenBusEnds'] },
   { text: 'מאז שנבנה הקניון, יותר נוסעים משתמשים בתחנת הרכבת הקלה הצמודה אליו.', rules: ['mallTrain'] },
-  { text: 'הרב התלונן בפני מנהל תחנת הרכבת הקלה שהכריזה מפריעה לתפילות בבית הכנסת הצמוד.', rules: ['trainSynagogue'] },
   { text: 'הרב סירב שבית הכנסת ייבנה ליד מגרש הכדורגל.', rules: ['synagogueNotField'] },
   { text: 'הרבה שוטרים מכרו את מכוניתם לאחרונה בזכות תחנת הרכבת הקלה הקרובה, ומרביתם עוצרים בדרך להניח תפילין.', rules: ['policeTrain'] },
-  { text: 'מפקד המשטרה אמר לראש העיר: "מדוע אנחנו נמצאים מקצה לקצה של העיר?"', rules: ['policeFarCityHall'] },
 ];
 
 // Returns [{ text, ok, failed: [ruleIds] }] per clue, plus the general "connected" note
 export function checkClues(layout) {
   const byId = Object.fromEntries(checkLayout(layout).map((r) => [r.id, r.ok]));
-  const out = [{ text: NOTE, rules: ['connected'] }, ...CLUES];
+  const out = [{ text: NOTE, rules: ['touching'] }, ...CLUES];
   return out.map((c) => ({ text: c.text, failed: c.rules.filter((id) => !byId[id]), ok: c.rules.every((id) => byId[id]) }));
 }
 
