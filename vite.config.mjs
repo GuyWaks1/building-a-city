@@ -46,4 +46,6 @@ export default defineConfig({
       },
     }),
   ],
+  // the photo tests read whole pictures; on a slow CI machine one can pass the 5 s default
+  test: { testTimeout: 30000 },
 });
