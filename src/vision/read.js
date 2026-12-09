@@ -24,6 +24,12 @@ export function readPhoto(img, templates) {
     recognized = again;
     size = real;
   }
+  // a card matched much smaller than its print (a patch inside a bigger card, e.g. part of city hall
+  // taken for the bus stop) is not sure. Only too small counts: a print may well be bigger.
+  const typical = typicalSize(recognized);
+  if (typical) for (const c of recognized) {
+    if (c.sure && c.id && c.id !== 'road' && Math.sqrt(c.w * c.h) / typical / (SMALL_PRINT[c.id] ?? 1) < 0.82) c.sure = false;
+  }
   // an unsure card lying mostly on floor is more likely a patch of floor that looks a little like
   // it (the pale synagogue looks like light wood), and one on the rules sheet a look-alike in the
   // text: it goes back to the missing cards, so the guess can try it in the city
@@ -38,6 +44,9 @@ export function readPhoto(img, templates) {
   const placed = placeOnGrid(recognized);
   return { recognized, placed, mask: det.mask, card: det.card, size };
 }
+
+// Cards printed smaller than the usual card (square root of the area), measured on the real photos.
+const SMALL_PRINT = { school: 0.85, synagogue: 0.82 };
 
 // the usual size (square root of the area) of the cards that matched clearly, if there are a few
 export function typicalSize(cards) {
