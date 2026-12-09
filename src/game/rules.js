@@ -54,8 +54,10 @@ export function walkDistances(layout, from, skip) {
 // tools/readings.js checks how many cities other readings would allow.
 export const RULES = [
   {
-    id: 'connected', // the note: every site touches another, and the city is one piece
-    check: (L) => Object.keys(walkDistances(L, 'mall')).length === Object.keys(L).length,
+    // the note: every site touches at least one other site, side by side (not diagonally). The city
+    // need not be one piece by this rule alone (the clues tie all 14 sites together anyway).
+    id: 'touching',
+    check: (L) => Object.entries(L).every(([id, p]) => Object.entries(L).some(([o, q]) => o !== id && adjacent(p, q))),
   },
   { id: 'fieldNorth', check: (L, x) => L.field[0] === x.b.minR },
   // the road runs along the west, and the mall touches it: the mall is in the westernmost column
@@ -137,9 +139,11 @@ function line(L, ids) {
   return p.every((q, i) => q[0] === p[0][0] + dr * i && q[1] === p[0][1] + dc * i);
 }
 
-// The general note on the game sheet (checked by the 'connected' rule; walking is only between
-// side-by-side tiles, which is how walkDistances and the straight-line rules work).
-export const NOTE = 'כל אתר צמוד לפחות לאתר אחד אחר. הולכים רק מאתר לאתר צמוד – לא באלכסון ולא דרך משבצת ריקה.';
+// The general note on the game sheet, in its words (checked by the 'touching' rule; sites are near
+// or side by side only up/down/left/right, which is how adjacent, walkDistances and the
+// straight-line rules work). The sheet also says the order of the clues means nothing and the city
+// need not have any set or symmetric shape: nothing to check.
+export const NOTE = 'כאשר אתרים קרובים או צמודים הם נדרשים להיות אנכיים או אופקיים אחד לשני. האנשים בעיר לא יכולים ללכת ב"אלכסון" בין מבנים. יש למקם כל אתר כך שיהיה צמוד לפחות לאתר אחר אחר.';
 
 // The sentences players read, in the order and words of the game sheet (December 2026). Each is checked by one or more rules.
 // They allow 8 different cities (src/game/answer.js), so players can find their own solution.
@@ -169,7 +173,7 @@ export const CLUES = [
 // Returns [{ text, ok, failed: [ruleIds] }] per clue, plus the general "connected" note
 export function checkClues(layout) {
   const byId = Object.fromEntries(checkLayout(layout).map((r) => [r.id, r.ok]));
-  const out = [{ text: NOTE, rules: ['connected'] }, ...CLUES];
+  const out = [{ text: NOTE, rules: ['touching'] }, ...CLUES];
   return out.map((c) => ({ text: c.text, failed: c.rules.filter((id) => !byId[id]), ok: c.rules.every((id) => byId[id]) }));
 }
 

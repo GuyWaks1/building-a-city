@@ -42,8 +42,15 @@ describe('layouts with a mistake', () => {
 
   it('a tile on its own breaks "every site touches another"', () => {
     const L = moved({ bus: [6, 2] });
-    expect(failedRules(L)).toContain('connected');
+    expect(failedRules(L)).toContain('touching');
     expect(failedClues(L)).toContain(0);
+  });
+
+  it('two pieces where every site touches another still keep the note (the sheet asks no more)', () => {
+    // the police and the synagogue moved together, away from the rest of the city
+    const L = moved({ synagogue: [8, 0], police: [8, 1] });
+    expect(failedRules(L)).not.toContain('touching');
+    expect(failedClues(L)).not.toContain(0);
   });
 
   it('a diagonal neighbour does not count as next to', () => {

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { RULES, bounds } from '../src/game/rules.js';
 
-const SLOW = new Set(['connected', 'kindergartenFarBeach', 'policeTrain', 'busStraight']);
+const SLOW = new Set(['touching', 'kindergartenFarBeach', 'policeTrain', 'busStraight']);
 // cheap rules first, walking-distance rules last; stop at the first failure
 const ORDERED = [...RULES].sort((a, b) => SLOW.has(a.id) - SLOW.has(b.id));
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
