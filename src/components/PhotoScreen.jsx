@@ -1,29 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { readPhoto } from '../vision/read.js';
+import { mergeReadings } from '../vision/merge.js';
 import { loadImageData, loadTemplates, drawDetection } from '../vision/image.js';
 import { ROAD } from '../vision/grid.js';
 
 // share of a card washed out by glare that counts as "shiny" (see shine in vision/read.js)
 const SHINY = 0.15;
 
-// Take a photo of the arranged cards (or pick one from the gallery). The app finds the cards,
-// recognises each one and shows its name on the photo, then puts the city on the board to check.
-export default function PhotoScreen({ onBack, onUse }) {
-  const [photo, setPhoto] = useState(null); // { url, width, height }
-  const [found, setFound] = useState(null); // { image, result, ms } | { error }
-  const [showMask, setShowMask] = useState(false);
-  const cameraRef = useRef(null);
-  const galleryRef = useRef(null);
-  const canvasRef = useRef(null);
-
-  // free the previous object URL when the photo changes or the screen closes
+// Reads the cards in a photo once it is chosen: null while reading, then { image, result, ms } or
+// { error }. The photo's object URL is freed when it changes or the screen closes.
+function useReading(photo) {
+  const [found, setFound] = useState(null);
   useEffect(() => () => photo && URL.revokeObjectURL(photo.url), [photo]);
-
-  // find the cards once a photo is chosen
   useEffect(() => {
+    setFound(null);
     if (!photo) return;
     let live = true;
-    setFound(null);
     Promise.all([loadImageData(photo.url), loadTemplates()])
       .then(([{ image }, templates]) => new Promise((done) => setTimeout(() => {
         const t = performance.now();
@@ -34,21 +26,50 @@ export default function PhotoScreen({ onBack, onUse }) {
       .catch(() => live && setFound({ error: true }));
     return () => { live = false; };
   }, [photo]);
+  return found;
+}
+
+// a chosen file -> setPhoto({ url, width, height })
+const fileHandler = (setPhoto) => (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = ''; // so picking the same file again still fires
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => setPhoto({ url, width: img.naturalWidth, height: img.naturalHeight });
+  img.onerror = () => { URL.revokeObjectURL(url); alert('לא הצלחנו לפתוח את התמונה. נסו תמונה אחרת.'); };
+  img.src = url;
+};
+
+// Take a photo of the arranged cards (or pick one from the gallery). The app finds the cards,
+// recognises each one and shows its name on the photo, then puts the city on the board to check.
+// When light shines off some cards, a second photo from a little to the side can be added: the
+// glare moves, and the two readings are joined (vision/merge.js).
+export default function PhotoScreen({ onBack, onUse }) {
+  const [photo, setPhoto] = useState(null); // { url, width, height }
+  const [second, setSecond] = useState(null); // the same, for the photo from the side
+  const found = useReading(photo);
+  const found2 = useReading(second);
+  const [showMask, setShowMask] = useState(false);
+  const cameraRef = useRef(null);
+  const galleryRef = useRef(null);
+  const secondRef = useRef(null);
+  const canvasRef = useRef(null);
+  const canvas2Ref = useRef(null);
 
   useEffect(() => {
     if (found?.result && canvasRef.current) drawDetection(canvasRef.current, found.image, found.result, { showMask });
   }, [found, showMask]);
+  useEffect(() => {
+    if (found2?.result && canvas2Ref.current) drawDetection(canvas2Ref.current, found2.image, found2.result, { showMask });
+  }, [found2, showMask]);
 
-  const onFile = (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // so picking the same file again still fires
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => setPhoto({ url, width: img.naturalWidth, height: img.naturalHeight });
-    img.onerror = () => { URL.revokeObjectURL(url); alert('לא הצלחנו לפתוח את התמונה. נסו תמונה אחרת.'); };
-    img.src = url;
-  };
+  // a new first photo starts over
+  const onFile = fileHandler((p) => { setSecond(null); setPhoto(p); });
+  const onSecond = fileHandler(setSecond);
+  // both photos read: the joined board (null when they don't line up)
+  const merged = found?.result && found2?.result ? mergeReadings(found.result, found2.result) : null;
+  const board = merged ?? found?.result?.placed;
 
   // the city's cards that were recognised (the main-road card and things that aren't cards don't count)
   const city = found?.result?.recognized.filter((c) => c.id && c.id !== ROAD) ?? [];
@@ -57,7 +78,8 @@ export default function PhotoScreen({ onBack, onUse }) {
   const unsure = city.filter((c) => !c.sure && !c.guess).length;
   // cards it couldn't read clearly because light shines off them: worth a photo from another angle
   const shiny = city.filter((c) => !c.sure && (c.shine ?? 0) >= SHINY).length;
-  const canUse = Object.keys(found?.result?.placed?.layout ?? {}).length > 0;
+  const canUse = Object.keys(board?.layout ?? {}).length > 0;
+  const inMerged = merged ? Object.keys(merged.layout).length : 0;
 
   return (
     <main className="screen">
@@ -101,11 +123,43 @@ export default function PhotoScreen({ onBack, onUse }) {
               </>
             )}
           </figcaption>
-          {shiny >= 2 && (
-            <p className="shine-tip" role="note">
-              <strong>יש ברק של אור על כמה קלפים</strong>, ולכן קשה לזהות אותם. כדאי לצלם שוב מעט מהצד,
-              או לכבות את האור שמעל העיר. אפשר גם לתקן את הקלפים המסומנים בכתום בלוח.
-            </p>
+          {shiny >= 2 && !second && (
+            <div className="shine-tip" role="note">
+              <p>
+                <strong>יש ברק של אור על כמה קלפים</strong>, ולכן קשה לזהות אותם. אפשר להוסיף תמונה
+                שנייה, מצולמת מעט מהצד: הברק זז, והאפליקציה תשלב את שתי התמונות. אפשר גם לכבות את האור
+                שמעל העיר ולצלם מחדש, או לתקן את הקלפים המסומנים בכתום בלוח.
+              </p>
+              <button type="button" className="primary" onClick={() => secondRef.current.click()}>צילום נוסף מהצד</button>
+            </div>
+          )}
+          {second && (
+            <>
+              {found2?.result ? (
+                <canvas ref={canvas2Ref} className="photo-canvas" role="img" aria-label="התמונה השנייה עם הקלפים מסומנים" />
+              ) : (
+                <img src={second.url} alt="התמונה השנייה" />
+              )}
+              <p className={merged ? 'merge-note' : 'shine-tip'} role="status" aria-live="polite">
+                {!found2 && 'מזהים את הקלפים בתמונה השנייה…'}
+                {found2?.error && 'לא הצלחנו לקרוא את התמונה השנייה. נסו לצלם שוב.'}
+                {found2?.result && merged && (
+                  <>
+                    <strong>שולבו 2 התמונות</strong> · {inMerged === 14 ? 'נמצאו כל 14 הקלפים' : `נמצאו ${inMerged} קלפים מתוך 14`}
+                    {merged.unsure.length > 0 && ` · ${merged.unsure.length === 1 ? 'קלף אחד לבדיקה' : `${merged.unsure.length} קלפים לבדיקה`} בלוח`}
+                  </>
+                )}
+                {found2?.result && !merged && (
+                  <>
+                    <strong>לא הצלחנו להתאים בין שתי התמונות.</strong> ודאו שצילמתם את אותה עיר, מעט מהצד ולא
+                    מזווית אחרת לגמרי. בינתיים הלוח לפי התמונה הראשונה.
+                  </>
+                )}
+              </p>
+              {found2 && (
+                <button type="button" className="toggle" onClick={() => secondRef.current.click()}>צילום שני מחדש</button>
+              )}
+            </>
           )}
           {found?.result && (
             <label className="check">
@@ -120,8 +174,9 @@ export default function PhotoScreen({ onBack, onUse }) {
       <footer className="board-foot">
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onFile} />
         <input ref={galleryRef} type="file" accept="image/*" hidden onChange={onFile} />
+        <input ref={secondRef} type="file" accept="image/*" capture="environment" hidden onChange={onSecond} />
         {canUse && (
-          <button type="button" className="primary" onClick={() => onUse(found.result.placed)}>
+          <button type="button" className="primary" onClick={() => onUse(board)}>
             העברה ללוח ובדיקה
           </button>
         )}
