@@ -43,10 +43,10 @@ function score(rec, t) {
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const one = arg('model'), suffix = arg('suffix', ''), opts = { size: +arg('size', 192), views: +arg('views', 2) };
 const tot = { n: 0, app: 0, model: 0, appGreen: 0, modelGreen: 0 };
-let ms = 0;
+let ms = 0, photos = 0;
 for (const name of Object.keys(truth).filter((k) => k !== '_').sort((a, b) => parseInt(a.slice(5)) - parseInt(b.slice(5)))) {
-  let fold = one ?? Object.keys(FOLDS).find((f) => FOLDS[f].includes(name));
-  if (!fold) continue;
+  // photos no fold kept aside were never used in training: any fold's model is fair for them
+  let fold = one ?? Object.keys(FOLDS).find((f) => FOLDS[f].includes(name)) ?? 'fold1';
   if (!one) fold += suffix;
   const img = decode(path.join(root, 'training/data/photos', name)); // already 800 px, as the app sees it
   const t = truth[name], n = Object.keys(t).length;
@@ -54,8 +54,9 @@ for (const name of Object.keys(truth).filter((k) => k !== '_').sort((a, b) => pa
   const t0 = Date.now();
   const res = await readPhotoWithModel(img, templates, await session(fold), ort, opts);
   ms += Date.now() - t0;
+  photos++;
   const m = score(res.recognized, t);
   tot.n += n; tot.app += a.right; tot.model += m.right; tot.appGreen += a.green.length; tot.modelGreen += m.green.length;
   console.log(`${name.padEnd(12)} app ${a.right}/${n}${a.green.length ? ' green-wrong ' + a.green : ''}  |  model ${m.right}/${n}${m.green.length ? ' green-wrong ' + m.green : ''}  (${res.spots} places)  ${m.miss.join(' ')}`);
 }
-console.log(`TOTAL app ${tot.app}/${tot.n} (green-wrong ${tot.appGreen})  model ${tot.model}/${tot.n} (green-wrong ${tot.modelGreen})  model reader ${Math.round(ms / 23)} ms per photo`);
+console.log(`TOTAL app ${tot.app}/${tot.n} (green-wrong ${tot.appGreen})  model ${tot.model}/${tot.n} (green-wrong ${tot.modelGreen})  model reader ${Math.round(ms / photos)} ms per photo`);
