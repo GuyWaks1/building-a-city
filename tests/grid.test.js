@@ -43,6 +43,20 @@ describe('placing cards on the board', () => {
     expect(placeOnGrid(centres(L, { jitter: 8, tilt: 3 })).layout).toEqual(L);
   });
 
+  it('a long straight row of small cards stays one row, in order', () => {
+    // as read from a real photo taken from far away: 10 cards in one row, unevenly spaced, and a
+    // second row offset to the west (two of the row used to round to one square, and one jumped up)
+    const at = { bus: [121, 365], grocery: [177, 365], beach: [223, 366], cityHall: [269, 356], school: [320, 351],
+      field: [364, 356], sarah: [404, 355], kindergarten: [458, 357], pistuk: [503, 357], park: [549, 363],
+      mall: [103, 439], police: [152, 443], synagogue: [191, 436], train: [240, 436] };
+    const cs = Object.entries(at).map(([id, [cx, cy]]) => ({ id, cx, cy, w: 42, h: 29, sure: true }));
+    const { layout, moved } = placeOnGrid(cs);
+    expect(moved).toEqual([]);
+    const top = ['bus', 'grocery', 'beach', 'cityHall', 'school', 'field', 'sarah', 'kindergarten', 'pistuk', 'park'];
+    expect(new Set(top.map((id) => layout[id][0])).size).toBe(1);
+    top.slice(1).forEach((id, k) => expect(layout[id][1]).toBe(layout[top[k]][1] + 1));
+  });
+
   it('two cards on one square: one moves next door and both are marked to check', () => {
     const cs = centres({ mall: [0, 0], sarah: [0, 1], kindergarten: [0, 2] });
     cs.push({ ...cs[1], id: 'bus', cx: cs[1].cx + 8, cy: cs[1].cy + 4 });
