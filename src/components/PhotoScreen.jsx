@@ -3,12 +3,14 @@ import { readPhoto } from '../vision/read.js';
 import { mergeReadings } from '../vision/merge.js';
 import { loadImageData, loadTemplates, drawDetection } from '../vision/image.js';
 import { ROAD } from '../vision/grid.js';
+import { loadCardModel, readWithModel } from '../vision/cardModel.js';
 
 // share of a card washed out by glare that counts as "shiny" (see shine in vision/read.js)
 const SHINY = 0.15;
 
-// Reads the cards in a photo once it is chosen: null while reading, then { image, result, ms } or
-// { error }. The photo's object URL is freed when it changes or the screen closes.
+// Reads the cards in a photo once it is chosen: null while reading, then { image, result, ms, by } or
+// { error }. The card model names the cards (by: 'model'); if it can't be loaded, the picture search
+// alone does (by: 'search'). The photo's object URL is freed when it changes or the screen closes.
 function useReading(photo) {
   const [found, setFound] = useState(null);
   useEffect(() => () => photo && URL.revokeObjectURL(photo.url), [photo]);
@@ -17,10 +19,16 @@ function useReading(photo) {
     if (!photo) return;
     let live = true;
     Promise.all([loadImageData(photo.url), loadTemplates()])
-      .then(([{ image }, templates]) => new Promise((done) => setTimeout(() => {
+      .then(([{ image }, templates]) => new Promise((done) => setTimeout(async () => {
         const t = performance.now();
-        const result = readPhoto(image, templates);
-        done({ image, result, ms: Math.round(performance.now() - t) });
+        let result, by = 'model';
+        try {
+          result = await readWithModel(image, templates);
+        } catch {
+          result = readPhoto(image, templates);
+          by = 'search';
+        }
+        done({ image, result, by, ms: Math.round(performance.now() - t) });
       }, 30)))
       .then((f) => live && setFound(f))
       .catch(() => live && setFound({ error: true }));
@@ -48,6 +56,8 @@ const fileHandler = (setPhoto) => (e) => {
 export default function PhotoScreen({ onBack, onUse }) {
   const [photo, setPhoto] = useState(null); // { url, width, height }
   const [second, setSecond] = useState(null); // the same, for the photo from the side
+  // start downloading the card model while the photo is being taken
+  useEffect(() => { loadCardModel().catch(() => {}); }, []);
   const found = useReading(photo);
   const found2 = useReading(second);
   const [showMask, setShowMask] = useState(false);
@@ -119,7 +129,7 @@ export default function PhotoScreen({ onBack, onUse }) {
                 {n > 0 && !unsure && !guessed && <span> · כל הקלפים זוהו בביטחון</span>}
                 {unsure > 0 && <span> · {unsure === 1 ? 'קלף אחד מסומן בכתום – כדאי לבדוק אותו' : `${unsure} קלפים מסומנים בכתום – כדאי לבדוק אותם`}</span>}
                 {guessed > 0 && <span> · {guessed === 1 ? 'קלף אחד הוא ניחוש (מסגרת מקווקוות וסימן שאלה) – כדאי לבדוק אותו' : `${guessed} קלפים הם ניחוש (מסגרת מקווקוות וסימן שאלה) – כדאי לבדוק אותם`}</span>}
-                <span className="tech"> <bdi>({found.ms} ms)</bdi></span>
+                <span className="tech"> <bdi>({found.ms} ms{found.by === 'search' ? ', בלי המודל' : ''})</bdi></span>
               </>
             )}
           </figcaption>

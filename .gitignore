@@ -11,3 +11,7 @@ solutions*.json
 
 # your own photos of arranged cards (kept on this computer, not on GitHub)
 photos/
+
+# card model training: data and results (the photos are private)
+training/data/
+training/out/

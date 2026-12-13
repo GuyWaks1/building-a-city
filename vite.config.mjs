@@ -43,6 +43,13 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2}'],
         // launch screens are only read by iOS when the app is added to the home screen
         globIgnores: ['**/apple-splash-*'],
+        // the card model and its runtime (several MB) are fetched the first time a photo is read,
+        // then kept for offline use; their names change with their contents, so a kept copy is right
+        runtimeCaching: [{
+          urlPattern: /\.(onnx|wasm)$/,
+          handler: 'CacheFirst',
+          options: { cacheName: 'card-model', expiration: { maxEntries: 6 } },
+        }],
       },
     }),
   ],
