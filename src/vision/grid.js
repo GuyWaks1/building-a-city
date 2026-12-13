@@ -29,6 +29,24 @@ export function placeOnGrid(cards, cardSize) {
   const py = pitch(below.map((d) => Math.hypot(d.dx, d.dy)), size.h);
   const cols = fitAxis(pts.map((p) => p.x), px), rows = fitAxis(pts.map((p) => p.y), py);
 
+  // Cards side by side in one row keep their order from west to east: when two round to the same
+  // square (small cards close together, or a row that isn't spaced quite like the others), the
+  // eastern one, and any after it, goes one square further east rather than to another row.
+  // (Two cards above one another, or on top of one another, are left to the step below.)
+  const byRow = new Map();
+  pts.forEach((p, i) => byRow.set(rows.idx[i], [...(byRow.get(rows.idx[i]) ?? []), i]));
+  for (const list of byRow.values()) {
+    list.sort((a, b) => pts[a].x - pts[b].x);
+    for (let k = 1; k < list.length; k++) {
+      const i = list[k], j = list[k - 1];
+      // real neighbours: apart by more than half a square, and more across than up or down (a card
+      // lying almost on top of another is a real clash, handled below)
+      const gap = Math.abs(pts[i].x - pts[j].x);
+      const sideBySide = gap > 0.6 * px && gap > Math.abs(pts[i].y - pts[j].y);
+      if (sideBySide && cols.idx[i] <= cols.idx[j]) cols.idx[i] = cols.idx[j] + 1;
+    }
+  }
+
   // put each card on its square; if two land on one square, the one closer to the square's
   // centre stays and the other goes to the nearest free square
   const order = pts.map((p, i) => ({ i, err: Math.hypot(rows.err[i], cols.err[i]) })).sort((a, b) => a.err - b.err);
