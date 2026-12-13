@@ -57,4 +57,10 @@ new version of the app (the page and service worker are never cached).
   git) and writes `photos/out/` with the cards outlined. With `photos/truth.json`
   (`{ "photo.jpg": { "mall": [x, y], ... } }`, card centres with the photo's longer side at 800 px)
   it also counts how many cards were read right.
+- `src/vision/cards.onnx` – the card model (a small MobileNetV3, 6 MB): it names each place the
+  picture search finds. The photo screen downloads it, with its runtime (onnxruntime-web), the first
+  time a photo is read and keeps it for offline use; without it, the picture search reads alone.
+- `training/` – how the card model is made (Python + PyTorch, free): `boxes.mjs` cuts out where each
+  card lies in the real photos, `train.py` trains the model on those and on made-up shiny, pale and
+  turned cards, `score.mjs` scores the whole reader on photos each model never saw.
 - `tests/` – Vitest tests, run on every pull request.

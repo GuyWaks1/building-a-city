@@ -2,7 +2,8 @@
 // with a model that never saw it in training (training/out/<fold>.onnx, the photos each fold kept
 // aside are in FOLDS), from the places the picture search finds by itself. Prints, per photo and in
 // total, cards right and cards shown sure but wrong, for the model reader and the current reader.
-// Usage: node training/score.mjs [--model name] [--size 192] [--views 2] [--suffix _small]
+// Usage: node training/score.mjs [--model name] [--size 192] [--views 2] [--suffix _small] [--browser]
+//   --browser: read the photos shrunk by the browser, as on the phone (training/data/browser)
 //   --model: that one model for every photo (not an honest score for the photos it trained on);
 //   --suffix: use the fold models <fold><suffix>.onnx
 import fs from 'node:fs';
@@ -17,13 +18,21 @@ import { TILE_IDS } from '../src/game/board.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FOLDS = {
-  fold1: ['real-4.jpg', 'real-11.jpg', 'real-14.jpg', 'real-17.jpg', 'real-21.jpg', 'real-22.jpg'],
-  fold2: ['real-1.jpg', 'real-5.jpg', 'real-9.jpg', 'real-12.jpg', 'real-18.jpg', 'real-23.jpg'],
-  fold3: ['real-2.jpg', 'real-6.jpg', 'real-10.jpg', 'real-13.jpg', 'real-19.jpg', 'real-20.jpg'],
-  fold4: ['real-3.jpg', 'real-7.jpg', 'real-8.jpg', 'real-15.jpg', 'real-16.jpg'],
+  fold1: [4, 11, 14, 17, 21, 22, 24, 28, 32],
+  fold2: [1, 5, 9, 12, 18, 23, 25, 29, 33],
+  fold3: [2, 6, 10, 13, 19, 20, 26, 30, 34],
+  fold4: [3, 7, 8, 15, 16, 27, 31],
 };
+for (const f in FOLDS) FOLDS[f] = FOLDS[f].map((n) => `real-${n}.jpg`);
 const decode = (f) => { const r = jpeg.decode(fs.readFileSync(f), { useTArray: true }); return { data: r.data, width: r.width, height: r.height }; };
 const templates = cardTemplates(Object.fromEntries([...TILE_IDS, 'road'].map((id) => [id, decode(path.join(root, 'public/cards', id + '.jpg'))])));
+// a photo as the browser shrank it: raw RGBA, real-N.<w>x<h>.rgba
+function browserPhoto(name) {
+  const dir = path.join(root, 'training/data/browser');
+  const f = fs.readdirSync(dir).find((x) => x.startsWith(name.slice(0, -4) + '.') && x.endsWith('.rgba'));
+  const [width, height] = f.split('.')[1].split('x').map(Number);
+  return { data: new Uint8ClampedArray(fs.readFileSync(path.join(dir, f))), width, height };
+}
 const truth = JSON.parse(fs.readFileSync(path.join(root, 'photos/truth.json'), 'utf8'));
 ort.env.wasm.numThreads = 1;
 const sessions = {};
@@ -48,7 +57,7 @@ for (const name of Object.keys(truth).filter((k) => k !== '_').sort((a, b) => pa
   // photos no fold kept aside were never used in training: any fold's model is fair for them
   let fold = one ?? Object.keys(FOLDS).find((f) => FOLDS[f].includes(name)) ?? 'fold1';
   if (!one) fold += suffix;
-  const img = decode(path.join(root, 'training/data/photos', name)); // already 800 px, as the app sees it
+  const img = process.argv.includes('--browser') ? browserPhoto(name) : decode(path.join(root, 'training/data/photos', name)); // 800 px, as the app sees it
   const t = truth[name], n = Object.keys(t).length;
   const a = score(readPhoto(img, templates).recognized, t);
   const t0 = Date.now();

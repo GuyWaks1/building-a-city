@@ -40,6 +40,33 @@ def cut(img, cx, cy, w, h, angle=0.0, out=SIZE):
     return img.transform((out, out), Image.AFFINE, (a, b, c, d, e, f), resample=Image.BILINEAR, fillcolor=(128, 128, 128))
 
 
+# The photos shrunk to 800 px (as the app reads them) two ways: by training/boxes.mjs ('node') and by
+# the browser itself, as on the phone ('browser': raw RGBA saved from the app's own loadImageData).
+# The two look the same but differ in fine detail; the model learns from both.
+WAYS = ['node', 'browser']
+
+
+def browser_file(name):
+    d = os.path.join(ROOT, 'training/data/browser')
+    base = name[:-4] + '.'
+    for f in os.listdir(d) if os.path.isdir(d) else []:
+        if f.startswith(base) and f.endswith('.rgba'):
+            return os.path.join(d, f)
+    return None
+
+
+def photo_exists(name, way):
+    return way == 'node' or browser_file(name) is not None
+
+
+def load_photo(name, way='node'):
+    if way == 'node':
+        return Image.open(os.path.join(ROOT, 'training/data/photos', name)).convert('RGB')
+    f = browser_file(name)
+    w, h = map(int, f.rsplit('.', 2)[1].split('x'))
+    return Image.frombuffer('RGBA', (w, h), open(f, 'rb').read(), 'raw', 'RGBA', 0, 1).convert('RGB')
+
+
 def to_tensor(im):
     x = (np.asarray(im, dtype=np.float32) / 255.0 - MEAN) / STD
     return torch.from_numpy(x.transpose(2, 0, 1).astype(np.float32))
@@ -98,16 +125,18 @@ class Data(torch.utils.data.Dataset):
     def __len__(self):
         return self.n
 
-    def img(self, name):
+    def img(self, name, rnd=None):
+        """The photo shrunk to 800 px, one of the two ways (see load_photo), picked at random."""
         if name not in self.imgs:
-            self.imgs[name] = Image.open(os.path.join(ROOT, 'training/data/photos', name)).convert('RGB')
-        return self.imgs[name]
+            self.imgs[name] = [load_photo(name, way) for way in WAYS if photo_exists(name, way)]
+        ims = self.imgs[name]
+        return ims[rnd.randrange(len(ims))] if rnd else ims[0]
 
     def floor(self, rnd, size):
         """A piece of floor (or paper) from a training photo, away from every card."""
         for _ in range(50):
             name = rnd.choice(self.photos)
-            B, im = self.boxes[name], self.img(name)
+            B, im = self.boxes[name], self.img(name, rnd)
             t = B['typical']
             x, y = rnd.uniform(0, B['width']), rnd.uniform(0, B['height'])
             if all(math.hypot(x - c['cx'], y - c['cy']) > 0.75 * t for c in B['cards']):
@@ -153,10 +182,13 @@ class Data(torch.utils.data.Dataset):
         k = IDS.index(c['id'])
         w, h = c['w'] * rnd.uniform(0.88, 1.12), c['h'] * rnd.uniform(0.88, 1.12)
         turn = c['tilt'] + rnd.gauss(0, 0.08) + rnd.choice([0, 0, math.pi])
-        im = cut(self.img(name), c['cx'] + rnd.gauss(0, 0.05) * c['w'], c['cy'] + rnd.gauss(0, 0.05) * c['h'], w, h, turn)
+        im = cut(self.img(name, rnd), c['cx'] + rnd.gauss(0, 0.05) * c['w'], c['cy'] + rnd.gauss(0, 0.05) * c['h'], w, h, turn)
         if rnd.random() < 0.3:
             im = shine(im, rnd)
         im = ImageEnhance.Brightness(im).enhance(rnd.uniform(0.8, 1.2))
+        if rnd.random() < 0.4:  # a little less sharp than this photo (other phones, other shrinking)
+            f = rnd.uniform(0.55, 0.9)
+            im = im.resize((int(SIZE * f), int(SIZE * f)), rnd.choice([Image.BILINEAR, Image.BOX, Image.LANCZOS])).resize((SIZE, SIZE), Image.BILINEAR)
         return im, k
 
     def nothing(self, rnd):
@@ -168,7 +200,7 @@ class Data(torch.utils.data.Dataset):
             a, b = rnd.sample(cs, 2)
             if math.hypot(a['cx'] - b['cx'], a['cy'] - b['cy']) < 1.6 * B['typical']:
                 t = B['typical']
-                return cut(self.img(name), (a['cx'] + b['cx']) / 2, (a['cy'] + b['cy']) / 2, t * 1.25, t * 0.8, rnd.uniform(-0.2, 0.2))
+                return cut(self.img(name, rnd), (a['cx'] + b['cx']) / 2, (a['cy'] + b['cy']) / 2, t * 1.25, t * 0.8, rnd.uniform(-0.2, 0.2))
         return photo_look(self.floor(rnd, SIZE), rnd)
 
     def __getitem__(self, i):
@@ -191,7 +223,7 @@ def make_model():
 
 
 @torch.no_grad()
-def evaluate(model, boxes, names, dev):
+def evaluate(model, boxes, names, dev, way='node'):
     """Each card of the given photos, cut at the app's box: how many does the model name right?
     Also: the app's own naming of the same cards, and the model only deciding the app's unsure ones,
     and the model with one place per card (best answers first)."""
@@ -200,7 +232,7 @@ def evaluate(model, boxes, names, dev):
     wrong = []
     for name in names:
         B = boxes[name]
-        im = Image.open(os.path.join(ROOT, 'training/data/photos', name)).convert('RGB')
+        im = load_photo(name, way)
         xs = []
         for c in B['cards']:
             for turn in (0, math.pi):  # the right way up and upside down, averaged
@@ -266,8 +298,9 @@ def main():
             ok += (out.argmax(1) == y).sum().item()
             cnt += len(y)
         r, _ = evaluate(model, boxes, test, dev)
+        rb, _ = evaluate(model, boxes, test, dev, 'browser')
         print(f"epoch {ep + 1}: loss {tot / cnt:.3f} train-acc {ok / cnt:.3f} | TEST model {r['model']}/{r['n']} "
-              f"one-each {r['model_one_each']} unsure-only {r['model_unsure_only']} app {r['app']}  ({time.time() - t0:.0f}s)", flush=True)
+              f"one-each {r['model_one_each']} app {r['app']} | browser-shrunk {rb['model']}  ({time.time() - t0:.0f}s)", flush=True)
     os.makedirs(os.path.join(ROOT, 'training/out'), exist_ok=True)
     torch.save(model.state_dict(), os.path.join(ROOT, f'training/out/{args.out}.pt'))
     r, wrong = evaluate(model, boxes, test, dev)
