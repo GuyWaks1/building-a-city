@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { scoreLayout } from '../game/score.js';
-import { ANSWERS } from '../game/answer.js';
+import { ANSWERS, BEST_INDEX, BEST_STEPS } from '../game/answer.js';
 import { viewBounds } from '../game/board.js';
 import { bounds } from '../game/rules.js';
 import CityGrid from './CityGrid.jsx';
 
 // The check: score, the clues that don't hold, and (on request) a comparison with the nearest
 // correct city. The clues allow several cities; after a win the player can see all of them.
+// Among the correct cities one is the best (the sheet's extra task: the shortest walk from the
+// park to the beach). A correct city that isn't the best is a "good city" and gets a hint.
 export default function Result({ layout, onBack }) {
   const s = useMemo(() => scoreLayout(layout), [layout]);
   const [compare, setCompare] = useState(false);
@@ -22,13 +24,15 @@ export default function Result({ layout, onBack }) {
         <h1 className="bar-title">תוצאה</h1>
       </header>
 
-      <section className={'score' + (s.exact ? ' win' : '')} aria-live="polite">
+      <section className={'score' + (s.best ? ' win' : s.exact ? ' good' : '')} aria-live="polite">
         <div className="score-num"><bdi>{s.passed}/{s.total}</bdi></div>
         <div>
-          <div className="score-title">{s.exact ? 'כל הכבוד! העיר עומדת בכל התנאים' : headline(failed.length)}</div>
+          <div className="score-title">{s.best ? 'העיר הטובה ביותר!' : s.exact ? 'עיר טובה! העיר עומדת בכל התנאים' : headline(failed.length)}</div>
           <div className="score-sub">{s.passed} מתוך {s.total} תנאים מתקיימים</div>
-          {s.exact ? (
-            <div className="score-sub">זו אחת מ־{ANSWERS.length} הערים האפשריות</div>
+          {s.best ? (
+            <div className="score-sub">העיר עומדת בכל התנאים, והדרך מהפארק לחוף הים היא הקצרה ביותר – {BEST_STEPS} צעדים</div>
+          ) : s.exact ? (
+            <div className="score-sub">אבל זו לא העיר הטובה ביותר: אצלכם הדרך מהפארק לחוף הים היא {s.steps} צעדים – יש עיר שבה היא קצרה יותר.</div>
           ) : (
             <div className="score-sub">{s.correct.length} מתוך 14 קלפים במקום, לפי הפתרון הקרוב ביותר</div>
           )}
@@ -76,7 +80,11 @@ export default function Result({ layout, onBack }) {
             <ol className="answers">
               {ANSWERS.map((a, i) => (
                 <li key={i} className={i === s.index ? 'mine' : undefined}>
-                  <span className="answers-title">{i === s.index ? `פתרון ${i + 1} – העיר שלכם` : `פתרון ${i + 1}`}</span>
+                  <span className="answers-title">
+                    {`פתרון ${i + 1}`}
+                    {i === s.index && ' – העיר שלכם'}
+                    {s.best && i === BEST_INDEX && ' – העיר הטובה ביותר'}
+                  </span>
                   <CityGrid layout={a} view={bounds(a)} label={`פתרון ${i + 1}`} small />
                 </li>
               ))}

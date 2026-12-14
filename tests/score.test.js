@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { scoreLayout, matchAnswer, isComplete } from '../src/game/score.js';
-import { ANSWER, ANSWERS } from '../src/game/answer.js';
+import { ANSWER, ANSWERS, BEST_INDEX, BEST_STEPS, parkToBeach } from '../src/game/answer.js';
 
 const shift = (L, dr, dc) => Object.fromEntries(Object.entries(L).map(([id, [r, c]]) => [id, [r + dr, c + dc]]));
 
@@ -54,5 +54,35 @@ describe('scoring', () => {
     const s = scoreLayout(ANSWER);
     expect(s.clues.map((c) => c.n)).toEqual([...Array(19).keys()]);
     expect(s.clues[1].text).toContain('מגרש הכדורגל');
+  });
+});
+
+describe('the best city (shortest walk from the park to the beach)', () => {
+  it('is city 3, the only one with a 2-step walk', () => {
+    expect(ANSWERS.map(parkToBeach)).toEqual([6, 6, 2, 4, 4, 6, 6, 6]);
+    expect(BEST_STEPS).toBe(2);
+    expect(BEST_INDEX).toBe(2);
+    expect(ANSWERS.filter((L) => parkToBeach(L) === BEST_STEPS)).toHaveLength(1);
+  });
+
+  it('only city 3 scores as best; the other 7 are good cities with their own walk', () => {
+    ANSWERS.forEach((L, i) => {
+      const s = scoreLayout(L);
+      expect(s.exact).toBe(true);
+      expect(s.best).toBe(i === 2);
+      expect(s.steps).toBe(parkToBeach(L));
+    });
+  });
+
+  it('city 3 anywhere on the board is still best', () => {
+    expect(scoreLayout(shift(ANSWERS[2], 3, -1))).toMatchObject({ exact: true, best: true, steps: 2 });
+  });
+
+  it('a city that breaks a clue is never best, even with a 2-step walk', () => {
+    const L = ANSWERS[2];
+    const s = scoreLayout({ ...L, grocery: L.bus, bus: L.grocery });
+    expect(s.steps).toBe(2);
+    expect(s.exact).toBe(false);
+    expect(s.best).toBe(false);
   });
 });

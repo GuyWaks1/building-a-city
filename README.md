@@ -4,7 +4,10 @@ An iPhone web app (Hebrew, add to home screen) for the "תרגיל בניית ע
 players arrange 14 picture cards into a city in 15 minutes so that every clue holds.
 The app reads a photo of the arrangement and shows which clues pass, which fail,
 and how close the city is to the nearest correct city. The clues allow 8 different cities on
-purpose, so players can find their own solution.
+purpose, so players can find their own solution. One of them is the best city: the sheet's
+extra task asks for the shortest walk from the park to the beach (over sites only), and only
+city 3 has a 2-step walk. The result says "best city" for it and "good city" for the other 7,
+with the player's own walk as a hint.
 
 Everything runs on the phone and is free: no paid AI, hosted on GitHub Pages.
 
@@ -46,7 +49,8 @@ new version of the app (the page and service worker are never cached).
 
 - `src/` – the React app (Hebrew, right-to-left, installable on the iPhone home screen).
 - `src/game/rules.js` – the game rules and the 18 clues as code, shared by the app and the tools.
-- `src/game/answer.js` – the 8 correct cities (the game sheet's own answer first).
+- `src/game/answer.js` – the 8 correct cities (the game sheet's own answer first), and the best one
+  (`BEST_INDEX`, shortest park–beach walk).
 - `public/icon.svg` – the app icon; all home-screen icon sizes are generated from it on build.
 - `tools/solve.js` – a search that finds every layout satisfying all clues (currently 8).
 - `tools/readings.js` – an independent second solver. It must find exactly the 8 cities in
