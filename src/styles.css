@@ -213,6 +213,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   padding: 16px; border-radius: 16px; background: var(--sheet); border: 1px solid var(--line);
 }
 .score.win { background: var(--accent-soft); border-color: var(--accent); }
+.score.good { border-color: var(--accent); }
 .score-num {
   font-family: var(--display); font-weight: 700; font-size: 2.2rem; line-height: 1;
   font-variant-numeric: tabular-nums; color: var(--accent); flex: none;

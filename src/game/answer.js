@@ -2,6 +2,8 @@
 // Found by tools/solve.js and confirmed by tools/readings.js; tests check the list stays complete.
 // The clues allow several cities on purpose, so players can find their own solution.
 
+import { walkDistances } from './rules.js';
+
 // The game sheet's own answer.
 export const ANSWER = {
   mall: [0, 0], sarah: [0, 1], kindergarten: [0, 2], field: [0, 3], school: [0, 4],
@@ -33,3 +35,10 @@ export const ANSWERS = [
   { ...base, ...parkWest, ...hallEast },
   { ...base, ...parkWest, ...hallEastBeachEast },
 ];
+
+// The extra task on the sheet: the shortest walk from the park to the beach. Every city above is
+// correct, but only one of them is the best city. The walk counts steps over sites only (never
+// across empty squares), like every walk in the game.
+export const parkToBeach = (layout) => walkDistances(layout, 'park').beach ?? Infinity;
+export const BEST_STEPS = Math.min(...ANSWERS.map(parkToBeach));
+export const BEST_INDEX = ANSWERS.findIndex((L) => parkToBeach(L) === BEST_STEPS);
