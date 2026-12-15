@@ -47,6 +47,7 @@ new version of the app (the page and service worker are never cached).
 
 ## Folders
 
+- `CLAUDE.md` – notes for Claude Code: the owner's way of working, where things stand, what was tried.
 - `src/` – the React app (Hebrew, right-to-left, installable on the iPhone home screen).
 - `src/game/rules.js` – the game rules and the 18 clues as code, shared by the app and the tools.
 - `src/game/answer.js` – the 8 correct cities (the game sheet's own answer first), and the best one

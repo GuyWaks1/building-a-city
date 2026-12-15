@@ -1,0 +1,8 @@
+# Python packages for training/train.py (the versions used for the current model).
+# For an NVIDIA card, install torch/torchvision from https://download.pytorch.org/whl/cu124 first.
+torch==2.6.0
+torchvision==0.21.0
+numpy==2.5.4
+pillow==13.0.0
+onnx==1.23.2
+onnxscript==0.7.2
